@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Наш чат</title>
+<link rel="icon" type="image/png" sizes="512x512" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:light dark;--bg:#eef1f7;--card:#fff;--text:#1a1d29;--me:#3b6cff}
+@media(prefers-color-scheme:dark){:root{--bg:#10131c;--card:#1d2232;--text:#eef0f7}}
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px;background:var(--card);font-weight:700}
+input,button{font:inherit;border:0;border-radius:12px;padding:12px}
+input{background:var(--card);color:var(--text);min-width:0;width:100%;border:1px solid #8886}
+button{background:var(--me);color:#fff;cursor:pointer}
+#login{margin:auto;width:min(340px,92vw);display:flex;flex-direction:column;gap:10px}
+#chat{flex:1;display:flex;flex-direction:column;min-height:0}
+#list{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--card);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.me{align-self:flex-end;background:var(--me);color:#fff}
+.msg small{display:block;opacity:.7;font-size:12px}
+#send{display:flex;gap:8px;padding:10px}
+#note{padding:0 12px;text-align:center;overflow-wrap:anywhere;user-select:all}
+[hidden]{display:none!important}
+.msg img{display:block;max-width:100%;max-height:50vh;border-radius:10px}
+.msg .opt{position:relative;display:block;width:100%;margin-top:6px;text-align:left;background:#8883;color:inherit;border:2px solid transparent}
+.msg .opt.my{border-color:currentColor}
+.tool{padding:12px 10px}
+#pollForm{display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card)}
+textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;background:var(--card);color:var(--text)}
+</style>
+</head>
+<body>
+<header><span>Наш чат</span><button id="out" hidden>Выйти</button></header>
+<p id="note"></p>
+<form id="login">
+  <input id="name" placeholder="Имя (только при регистрации)" maxlength="30">
+  <input id="email" type="email" placeholder="Почта" required>
+  <input id="pass" type="password" placeholder="Пароль (от 6 символов)" minlength="6" required>
+  <button name="in">Войти</button>
+  <button name="up">Зарегистрироваться</button>
+</form>
+<div id="chat" hidden>
+  <div id="list"></div>
+  <form id="pollForm" hidden>
+    <input id="q" placeholder="Вопрос" maxlength="200">
+    <textarea id="opts" rows="4" placeholder="Варианты: каждый с новой строки (от 2 до 6)"></textarea>
+    <button>Отправить опрос</button>
+  </form>
+  <input id="file" type="file" accept="image/*" hidden>
+  <form id="send"><button type="button" class="tool" id="photo">Фото</button><button type="button" class="tool" id="poll">Опрос</button><input id="text" placeholder="Сообщение" maxlength="1000" autocomplete="off"><button>➤</button></form>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-auth-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-firestore-compat.js"></script>
+<script>
+// настройки проекта messenger-samoliot
+const firebaseConfig = {
+  apiKey: "AIzaSyCSL0Kh0hVpBRBWTqSjcMUXGZ9nWIZeoqw",
+  authDomain: "messenger-samoliot.firebaseapp.com",
+  projectId: "messenger-samoliot",
+  storageBucket: "messenger-samoliot.firebasestorage.app",
+  messagingSenderId: "311175652428",
+  appId: "1:311175652428:web:af883e742bcdf0258340e9"
+};
+
+const $ = id => document.getElementById(id);
+const note = t => $('note').textContent = t;
+$('login').onsubmit = e => e.preventDefault();
+if (firebaseConfig.apiKey === 'ВСТАВЬ') note('Сначала вставь свой firebaseConfig в код файла');
+else start();
+
+function start() {
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth(), db = firebase.firestore();
+  let stop = null;
+
+  $('login').onsubmit = async e => {
+    e.preventDefault();
+    const email = $('email').value.trim(), pass = $('pass').value;
+    try {
+      note('Подожди…');
+      if (e.submitter && e.submitter.name === 'up') {
+        const name = $('name').value.trim();
+        if (!name) return note('Напиши своё имя');
+        const r = await auth.createUserWithEmailAndPassword(email, pass);
+        await r.user.updateProfile({displayName: name});
+      } else await auth.signInWithEmailAndPassword(email, pass);
+    } catch (err) { note('Ошибка: ' + err.message); }
+  };
+  $('out').onclick = () => auth.signOut();
+
+  auth.onAuthStateChanged(user => {
+    if (stop) stop();
+    $('login').hidden = !!user;
+    $('chat').hidden = $('out').hidden = !user;
+    $('list').textContent = '';
+    note('');
+    if (!user) return;
+    stop = db.collection('messages').orderBy('time').limitToLast(60).onSnapshot(snap => {
+      const list = $('list');
+      const bottom = !list.childElementCount || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      const top = list.scrollTop;
+      list.textContent = '';
+      const down = () => { if (bottom) list.scrollTop = list.scrollHeight; };
+      snap.forEach(doc => {
+        const m = doc.data(), div = document.createElement('div'), who = document.createElement('small');
+        div.className = 'msg' + (m.uid === user.uid ? ' me' : '');
+        const t = m.time ? m.time.toDate().toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'}) : '…';
+        who.textContent = m.name + ' · ' + t;
+        div.append(who);
+        if (typeof m.image === 'string' && m.image.startsWith('data:image/jpeg;base64,')) {
+          const img = document.createElement('img');
+          img.alt = 'Фото'; img.onload = down; img.src = m.image;
+          div.append(img);
+        } else if (Array.isArray(m.options)) {
+          const votes = m.votes || {}, all = Object.values(votes);
+          div.append('Опрос: ' + m.q);
+          m.options.forEach((o, i) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'opt' + (votes[user.uid] === i ? ' my' : '');
+            btn.textContent = o + ' — ' + all.filter(v => v === i).length;
+            btn.onclick = () => doc.ref.update({['votes.' + user.uid]: i}).catch(err => note('Голос не принят: ' + err.message));
+            div.append(btn);
+          });
+        } else div.append(m.text || '');
+        list.append(div);
+      });
+      list.scrollTop = top;
+      down();
+    }, () => { $('chat').hidden = true; note('Доступа пока нет. Отправь админу свой код: ' + user.uid + ' (потом обнови страницу)'); });
+  });
+
+  const post = data => {
+    const user = auth.currentUser;
+    return db.collection('messages').add({
+      ...data, uid: user.uid, name: user.displayName || user.email.split('@')[0],
+      time: firebase.firestore.FieldValue.serverTimestamp()
+    }).catch(err => note('Не отправилось: ' + err.message));
+  };
+
+  $('photo').onclick = () => $('file').click();
+  $('file').onchange = async () => {
+    const file = $('file').files[0];
+    $('file').value = '';
+    if (!file) return;
+    try {
+      const bmp = await createImageBitmap(file);
+      const c = document.createElement('canvas');
+      let size = 1000, data;
+      do {
+        const k = Math.min(1, size / Math.max(bmp.width, bmp.height));
+        c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(bmp, 0, 0, c.width, c.height);
+        data = c.toDataURL('image/jpeg', .7);
+        size *= .8;
+      } while (data.length > 300000 && size > 100);
+      note('');
+      post({image: data});
+    } catch (err) { note('Не получилось открыть это фото'); }
+  };
+
+  $('poll').onclick = () => $('pollForm').hidden = !$('pollForm').hidden;
+  $('pollForm').onsubmit = e => {
+    e.preventDefault();
+    const q = $('q').value.trim();
+    const options = $('opts').value.split('\n').map(x => x.trim().slice(0, 80)).filter(Boolean);
+    if (!q || options.length < 2 || options.length > 6) return note('Напиши вопрос и от 2 до 6 вариантов');
+    note('');
+    post({q, options, votes: {}});
+    $('q').value = $('opts').value = '';
+    $('pollForm').hidden = true;
+  };
+
+  $('send').onsubmit = e => {
+    e.preventDefault();
+    const text = $('text').value.trim();
+    if (!text || !auth.currentUser) return;
+    $('text').value = '';
+    post({text});
+  };
+}
+</script>
+</body>
+</html>
