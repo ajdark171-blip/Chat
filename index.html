@@ -54,9 +54,9 @@ const firebaseConfig = {
 
 const $ = id => document.getElementById(id);
 const note = t => $('note').textContent = t;
+$('login').onsubmit = e => e.preventDefault();
 if (firebaseConfig.apiKey === 'ВСТАВЬ') note('Сначала вставь свой firebaseConfig в код файла');
 else start();
-$('login').onsubmit = e => e.preventDefault();
 
 function start() {
   firebase.initializeApp(firebaseConfig);
