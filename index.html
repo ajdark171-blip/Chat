@@ -24,6 +24,12 @@ button{background:var(--me);color:#fff;cursor:pointer}
 #send{display:flex;gap:8px;padding:10px}
 #note{padding:0 12px;text-align:center;overflow-wrap:anywhere;user-select:all}
 [hidden]{display:none!important}
+.msg img{display:block;max-width:100%;max-height:50vh;border-radius:10px}
+.msg .opt{position:relative;display:block;width:100%;margin-top:6px;text-align:left;background:#8883;color:inherit;border:2px solid transparent}
+.msg .opt.my{border-color:currentColor}
+.tool{padding:12px 10px}
+#pollForm{display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card)}
+textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;background:var(--card);color:var(--text)}
 </style>
 </head>
 <body>
@@ -38,7 +44,13 @@ button{background:var(--me);color:#fff;cursor:pointer}
 </form>
 <div id="chat" hidden>
   <div id="list"></div>
-  <form id="send"><input id="text" placeholder="Сообщение" maxlength="1000" autocomplete="off"><button>➤</button></form>
+  <form id="pollForm" hidden>
+    <input id="q" placeholder="Вопрос" maxlength="200">
+    <textarea id="opts" rows="4" placeholder="Варианты: каждый с новой строки (от 2 до 6)"></textarea>
+    <button>Отправить опрос</button>
+  </form>
+  <input id="file" type="file" accept="image/*" hidden>
+  <form id="send"><button type="button" class="tool" id="photo">Фото</button><button type="button" class="tool" id="poll">Опрос</button><input id="text" placeholder="Сообщение" maxlength="1000" autocomplete="off"><button>➤</button></form>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-auth-compat.js"></script>
@@ -87,29 +99,90 @@ function start() {
     $('list').textContent = '';
     note('');
     if (!user) return;
-    stop = db.collection('messages').orderBy('time').limitToLast(100).onSnapshot(snap => {
-      $('list').textContent = '';
+    stop = db.collection('messages').orderBy('time').limitToLast(60).onSnapshot(snap => {
+      const list = $('list');
+      const bottom = !list.childElementCount || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+      const top = list.scrollTop;
+      list.textContent = '';
+      const down = () => { if (bottom) list.scrollTop = list.scrollHeight; };
       snap.forEach(doc => {
         const m = doc.data(), div = document.createElement('div'), who = document.createElement('small');
         div.className = 'msg' + (m.uid === user.uid ? ' me' : '');
         const t = m.time ? m.time.toDate().toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'}) : '…';
         who.textContent = m.name + ' · ' + t;
-        div.append(who, m.text);
-        $('list').append(div);
+        div.append(who);
+        if (typeof m.image === 'string' && m.image.startsWith('data:image/jpeg;base64,')) {
+          const img = document.createElement('img');
+          img.alt = 'Фото'; img.onload = down; img.src = m.image;
+          div.append(img);
+        } else if (Array.isArray(m.options)) {
+          const votes = m.votes || {}, all = Object.values(votes);
+          div.append('Опрос: ' + m.q);
+          m.options.forEach((o, i) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'opt' + (votes[user.uid] === i ? ' my' : '');
+            btn.textContent = o + ' — ' + all.filter(v => v === i).length;
+            btn.onclick = () => doc.ref.update({['votes.' + user.uid]: i}).catch(err => note('Голос не принят: ' + err.message));
+            div.append(btn);
+          });
+        } else div.append(m.text || '');
+        list.append(div);
       });
-      $('list').scrollTop = $('list').scrollHeight;
+      list.scrollTop = top;
+      down();
     }, () => { $('chat').hidden = true; note('Доступа пока нет. Отправь админу свой код: ' + user.uid + ' (потом обнови страницу)'); });
   });
 
-  $('send').onsubmit = e => {
-    e.preventDefault();
-    const text = $('text').value.trim(), user = auth.currentUser;
-    if (!text || !user) return;
-    $('text').value = '';
-    db.collection('messages').add({
-      text, uid: user.uid, name: user.displayName || user.email.split('@')[0],
+  const post = data => {
+    const user = auth.currentUser;
+    return db.collection('messages').add({
+      ...data, uid: user.uid, name: user.displayName || user.email.split('@')[0],
       time: firebase.firestore.FieldValue.serverTimestamp()
     }).catch(err => note('Не отправилось: ' + err.message));
+  };
+
+  $('photo').onclick = () => $('file').click();
+  $('file').onchange = async () => {
+    const file = $('file').files[0];
+    $('file').value = '';
+    if (!file) return;
+    try {
+      const bmp = await createImageBitmap(file);
+      const c = document.createElement('canvas');
+      let size = 1000, data;
+      do {
+        const k = Math.min(1, size / Math.max(bmp.width, bmp.height));
+        c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(bmp, 0, 0, c.width, c.height);
+        data = c.toDataURL('image/jpeg', .7);
+        size *= .8;
+      } while (data.length > 300000 && size > 100);
+      note('');
+      post({image: data});
+    } catch (err) { note('Не получилось открыть это фото'); }
+  };
+
+  $('poll').onclick = () => $('pollForm').hidden = !$('pollForm').hidden;
+  $('pollForm').onsubmit = e => {
+    e.preventDefault();
+    const q = $('q').value.trim();
+    const options = $('opts').value.split('\n').map(x => x.trim().slice(0, 80)).filter(Boolean);
+    if (!q || options.length < 2 || options.length > 6) return note('Напиши вопрос и от 2 до 6 вариантов');
+    note('');
+    post({q, options, votes: {}});
+    $('q').value = $('opts').value = '';
+    $('pollForm').hidden = true;
+  };
+
+  $('send').onsubmit = e => {
+    e.preventDefault();
+    const text = $('text').value.trim();
+    if (!text || !auth.currentUser) return;
+    $('text').value = '';
+    post({text});
   };
 }
 </script>
