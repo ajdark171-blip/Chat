@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Наш чат</title>
+<title>Самолёт</title>
 <link rel="icon" type="image/png" sizes="512x512" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
@@ -62,7 +62,7 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
 </style>
 </head>
 <body>
-<header><span id="title">Наш чат</span><span><span id="callBtns" hidden><button id="audioCall">Звонок</button> <button id="videoCall">Видео</button></span> <button id="menu" hidden>Чаты</button> <button id="out" hidden>Выйти</button></span></header>
+<header><span id="title">Самолёт</span><span><span id="callBtns" hidden><button id="audioCall">Звонок</button> <button id="videoCall">Видео</button></span> <button id="menu" hidden>Чаты</button> <button id="out" hidden>Выйти</button></span></header>
 <p id="note"></p>
 <form id="login">
   <input id="name" placeholder="Имя (только при регистрации)" maxlength="30">
@@ -162,7 +162,7 @@ function start() {
     $('out').hidden = $('menu').hidden = !user;
     $('chat').hidden = $('side').hidden = true;
     $('contacts').textContent = $('groups').textContent = $('mine').textContent = '';
-    $('title').textContent = 'Наш чат';
+    $('title').textContent = 'Самолёт';
     note('');
     if (!user) return;
     goHome();
@@ -261,7 +261,7 @@ function start() {
     stop = null; room = group = null;
     $('side').hidden = false; $('chat').hidden = true;
     $('addPanel').hidden = true;
-    $('title').textContent = 'Чаты';
+    $('title').textContent = 'Самолёт';
     note('');
   }
   $('menu').onclick = goHome;
@@ -333,7 +333,7 @@ function start() {
   async function share() {
     const url = location.origin + location.pathname + (myNick ? '?add=' + myNick : '');
     try {
-      if (navigator.share) await navigator.share({title: 'Наш чат', text: 'Заходи в мой мессенджер', url});
+      if (navigator.share) await navigator.share({title: 'Самолёт', text: 'Заходи в мой мессенджер', url});
       else { await navigator.clipboard.writeText(url); note('Ссылка скопирована'); }
     } catch (err) { if (err.name !== 'AbortError') note('Ссылка: ' + url); }
   }
