@@ -24,9 +24,16 @@ button{background:var(--me);color:#fff;cursor:pointer}
 #send{display:flex;gap:8px;padding:10px}
 #note{padding:0 12px;text-align:center;overflow-wrap:anywhere;user-select:all}
 [hidden]{display:none!important}
-#side{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+#side{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:90px}
+#side form,#mine{padding:8px 12px}
+#addPanel{background:var(--card)}
+.row{display:flex;flex:none;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:0;background:var(--card);color:var(--text);text-align:left;border-bottom:1px solid #8883}
+.ava{flex:none;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:22px;object-fit:cover}
+.row b,.row small{display:block;overflow-wrap:anywhere}
+.row small{opacity:.6;font-size:13px}
+#plus{position:fixed;right:18px;bottom:22px;width:60px;height:60px;border-radius:50%;font-size:30px;padding:0;box-shadow:0 4px 14px #0006}
 #side form{display:flex;gap:8px}
-#contacts,#groups{display:flex;flex-direction:column;gap:8px}
+#fixed,#contacts,#groups{display:flex;flex:none;flex-direction:column}
 #addForm{display:flex;gap:8px;padding:10px 10px 0}
 .msg img{display:block;max-width:100%;max-height:50vh;border-radius:10px}
 .msg .opt{position:relative;display:block;width:100%;margin-top:6px;text-align:left;background:#8883;color:inherit;border:2px solid transparent}
@@ -49,11 +56,14 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
 <div id="side" hidden>
   <form id="nickForm" hidden><input id="nick" placeholder="Придумай юзернейм" maxlength="20" autocapitalize="off"><button>Занять</button></form>
   <b id="mine"></b>
-  <form id="find"><input id="who" placeholder="Юзернейм друга" maxlength="21" autocapitalize="off"><button>Найти</button></form>
-  <form id="newGroup"><input id="groupName" placeholder="Название новой группы" maxlength="40"><button>Создать</button></form>
-  <button id="general">Общий чат</button>
-  <div id="groups"></div>
+  <div id="addPanel" hidden>
+    <form id="find"><input id="who" placeholder="Юзернейм друга" maxlength="21" autocapitalize="off"><button>Добавить</button></form>
+    <form id="newGroup"><input id="groupName" placeholder="Название новой группы" maxlength="40"><button>Создать</button></form>
+  </div>
+  <div id="fixed"></div>
   <div id="contacts"></div>
+  <div id="groups"></div>
+  <button type="button" id="plus" aria-label="Добавить контакт или группу">+</button>
 </div>
 <div id="chat" hidden>
   <form id="addForm" hidden><input id="addNick" placeholder="Добавить по юзернейму" maxlength="21" autocapitalize="off"><button>Добавить</button></form>
@@ -120,6 +130,12 @@ function start() {
     note('');
     if (!user) return;
     goHome();
+    $('fixed').textContent = '';
+    $('fixed').append(
+      row('Избранное', 'Сообщения себе', '#2f7de1', '★', () => openRoom(chatRef(user.uid).collection('messages'), 'Избранное')),
+      row('Оповещение Самолёта', 'Как пользоваться приложением', '', 'icon', openHelp),
+      row('Общий чат', 'Все участники', '#22a565', 'О', () => openRoom(db.collection('messages'), 'Общий чат', true))
+    );
     db.collection('messages').limit(1).get().catch(err => {
       if (err.code !== 'permission-denied') return note('Нет связи: ' + err.message);
       $('side').hidden = true; $('menu').hidden = true;
@@ -128,28 +144,62 @@ function start() {
     stopGroups = db.collection('groups').where('users', 'array-contains', user.uid).onSnapshot(snap => {
       $('groups').textContent = '';
       snap.docs.forEach(d => {
-        const g = d.data(), btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = 'Группа: ' + g.title + ' (' + g.users.length + ')';
-        btn.onclick = () => openGroup(d.id, g.title, g.owner);
+        const g = d.data();
+        const btn = row(g.title, 'Группа, участников: ' + g.users.length, '#8e4fd6', (g.title[0] || '?').toUpperCase(), () => openGroup(d.id, g.title, g.owner));
         $('groups').append(btn);
       });
     }, () => {});
     nickOf(user.uid).then(n => { myNick = n; showNick(); }).catch(() => {});
     stopContacts = db.collection('chats').where('users', 'array-contains', user.uid).onSnapshot(async snap => {
-      const ids = snap.docs.map(d => d.data().users.find(u => u !== user.uid));
+      const ids = snap.docs.map(d => d.data().users.find(u => u !== user.uid)).filter(Boolean);
       const names = await Promise.all(ids.map(id => nickOf(id).catch(() => '')));
       if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
       $('contacts').textContent = '';
       ids.forEach((id, i) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = '@' + (names[i] || '?');
-        btn.onclick = () => openPrivate(id, names[i]);
+        const name = names[i] || '?';
+        const btn = row('@' + name, 'Личный чат', '#f08a1d', name[0].toUpperCase(), () => openPrivate(id, name));
         $('contacts').append(btn);
       });
     }, () => {});
   });
+
+  function row(title, sub, color, letter, open) {
+    const btn = document.createElement('button'), box = document.createElement('span'),
+      name = document.createElement('b'), info = document.createElement('small');
+    const ava = document.createElement(letter === 'icon' ? 'img' : 'span');
+    btn.type = 'button'; btn.className = 'row'; ava.className = 'ava';
+    if (letter === 'icon') { ava.src = 'icon.png'; ava.alt = ''; }
+    else { ava.textContent = letter; ava.style.background = color; }
+    name.textContent = title; info.textContent = sub;
+    box.append(name, info); btn.append(ava, box); btn.onclick = open;
+    return btn;
+  }
+
+  function openHelp() {
+    if (stop) stop();
+    stop = null; room = group = null;
+    $('side').hidden = true; $('chat').hidden = false;
+    $('send').hidden = $('pollForm').hidden = $('addForm').hidden = true;
+    $('title').textContent = 'Оповещение Самолёта';
+    $('list').textContent = '';
+    note('');
+    [
+      'Привет! Это твой мессенджер. Вот как им пользоваться.',
+      'Юзернейм: придумай его вверху списка чатов. Латиницей, от 3 до 20 символов, поменять потом нельзя.',
+      'Добавить контакт: нажми + внизу, впиши юзернейм друга и нажми «Добавить». Контакт появится в ленте.',
+      'Группа: нажми +, впиши название и нажми «Создать». Друзей по юзернейму добавляет создатель группы.',
+      'Фото и опросы: кнопки «Фото» и «Опрос» рядом с полем сообщения.',
+      'Избранное: твой личный чат, сюда можно писать заметки себе.',
+      'Вернуться к списку: кнопка «Чаты» вверху.',
+      'Новый друг: пусть зарегистрируется и пришлёт админу свой код, тогда админ даст ему доступ.'
+    ].forEach(text => {
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.append(text);
+      $('list').append(div);
+    });
+  }
+  $('plus').onclick = () => $('addPanel').hidden = !$('addPanel').hidden;
 
   function showNick() {
     $('nickForm').hidden = !!myNick;
@@ -163,11 +213,11 @@ function start() {
     if (stop) stop();
     stop = null; room = group = null;
     $('side').hidden = false; $('chat').hidden = true;
+    $('addPanel').hidden = true;
     $('title').textContent = 'Чаты';
     note('');
   }
   $('menu').onclick = goHome;
-  $('general').onclick = () => openRoom(db.collection('messages'), 'Общий чат', true);
 
   function openGroup(id, title, owner) {
     const ref = db.collection('groups').doc(id);
@@ -231,6 +281,7 @@ function start() {
     const user = auth.currentUser;
     room = ref; group = null;
     $('addForm').hidden = true;
+    $('send').hidden = false;
     $('title').textContent = title;
     $('side').hidden = true; $('chat').hidden = false; $('pollForm').hidden = true;
     $('list').textContent = ''; $('text').value = '';
