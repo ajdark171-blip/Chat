@@ -26,7 +26,8 @@ button{background:var(--me);color:#fff;cursor:pointer}
 [hidden]{display:none!important}
 #side{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
 #side form{display:flex;gap:8px}
-#contacts{display:flex;flex-direction:column;gap:8px}
+#contacts,#groups{display:flex;flex-direction:column;gap:8px}
+#addForm{display:flex;gap:8px;padding:10px 10px 0}
 .msg img{display:block;max-width:100%;max-height:50vh;border-radius:10px}
 .msg .opt{position:relative;display:block;width:100%;margin-top:6px;text-align:left;background:#8883;color:inherit;border:2px solid transparent}
 .msg .opt.my{border-color:currentColor}
@@ -49,10 +50,13 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
   <form id="nickForm" hidden><input id="nick" placeholder="Придумай юзернейм" maxlength="20" autocapitalize="off"><button>Занять</button></form>
   <b id="mine"></b>
   <form id="find"><input id="who" placeholder="Юзернейм друга" maxlength="21" autocapitalize="off"><button>Найти</button></form>
+  <form id="newGroup"><input id="groupName" placeholder="Название новой группы" maxlength="40"><button>Создать</button></form>
   <button id="general">Общий чат</button>
+  <div id="groups"></div>
   <div id="contacts"></div>
 </div>
 <div id="chat" hidden>
+  <form id="addForm" hidden><input id="addNick" placeholder="Добавить по юзернейму" maxlength="21" autocapitalize="off"><button>Добавить</button></form>
   <div id="list"></div>
   <form id="pollForm" hidden>
     <input id="q" placeholder="Вопрос" maxlength="200">
@@ -85,7 +89,7 @@ else start();
 function start() {
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth(), db = firebase.firestore();
-  let stop = null, stopContacts = null, room = null, myNick = '';
+  let stop = null, stopContacts = null, stopGroups = null, group = null, room = null, myNick = '';
   const nickOf = async uid => { const d = await db.collection('users').doc(uid).get(); return d.exists ? d.data().username : ''; };
 
   $('login').onsubmit = async e => {
@@ -106,15 +110,31 @@ function start() {
   auth.onAuthStateChanged(user => {
     if (stop) stop();
     if (stopContacts) stopContacts();
-    stop = stopContacts = null; myNick = '';
+    if (stopGroups) stopGroups();
+    stop = stopContacts = stopGroups = null; room = group = null; myNick = '';
     $('login').hidden = !!user;
     $('out').hidden = $('menu').hidden = !user;
     $('chat').hidden = $('side').hidden = true;
-    $('contacts').textContent = $('mine').textContent = '';
+    $('contacts').textContent = $('groups').textContent = $('mine').textContent = '';
     $('title').textContent = 'Наш чат';
     note('');
     if (!user) return;
-    openRoom(db.collection('messages'), 'Общий чат', true);
+    goHome();
+    db.collection('messages').limit(1).get().catch(err => {
+      if (err.code !== 'permission-denied') return note('Нет связи: ' + err.message);
+      $('side').hidden = true; $('menu').hidden = true;
+      note('Доступа пока нет. Отправь админу свой код: ' + user.uid + ' (потом обнови страницу)');
+    });
+    stopGroups = db.collection('groups').where('users', 'array-contains', user.uid).onSnapshot(snap => {
+      $('groups').textContent = '';
+      snap.docs.forEach(d => {
+        const g = d.data(), btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = 'Группа: ' + g.title + ' (' + g.users.length + ')';
+        btn.onclick = () => openGroup(d.id, g.title, g.owner);
+        $('groups').append(btn);
+      });
+    }, () => {});
     nickOf(user.uid).then(n => { myNick = n; showNick(); }).catch(() => {});
     stopContacts = db.collection('chats').where('users', 'array-contains', user.uid).onSnapshot(async snap => {
       const ids = snap.docs.map(d => d.data().users.find(u => u !== user.uid));
@@ -139,11 +159,45 @@ function start() {
   const chatRef = other => db.collection('chats').doc([auth.currentUser.uid, other].sort().join('_'));
   function openPrivate(other, name) { openRoom(chatRef(other).collection('messages'), '@' + name); }
 
-  $('menu').onclick = () => {
-    const show = $('side').hidden;
-    $('side').hidden = !show; $('chat').hidden = show; note('');
-  };
+  function goHome() {
+    if (stop) stop();
+    stop = null; room = group = null;
+    $('side').hidden = false; $('chat').hidden = true;
+    $('title').textContent = 'Чаты';
+    note('');
+  }
+  $('menu').onclick = goHome;
   $('general').onclick = () => openRoom(db.collection('messages'), 'Общий чат', true);
+
+  function openGroup(id, title, owner) {
+    const ref = db.collection('groups').doc(id);
+    openRoom(ref.collection('messages'), title);
+    group = ref;
+    $('addForm').hidden = owner !== auth.currentUser.uid;
+  }
+  $('newGroup').onsubmit = async e => {
+    e.preventDefault();
+    const title = $('groupName').value.trim(), uid = auth.currentUser.uid;
+    if (!title) return note('Напиши название группы');
+    const ref = db.collection('groups').doc();
+    try {
+      await ref.set({title, owner: uid, users: [uid]});
+      $('groupName').value = '';
+      openGroup(ref.id, title, uid);
+    } catch (err) { note('Группа не создалась: ' + err.message); }
+  };
+  $('addForm').onsubmit = async e => {
+    e.preventDefault();
+    const n = clean($('addNick').value), target = group;
+    if (!target || !/^[a-z0-9_]{3,20}$/.test(n)) return note('Напиши юзернейм друга');
+    try {
+      const d = await db.collection('usernames').doc(n).get();
+      if (!d.exists) return note('Никого не нашлось');
+      await target.update({users: firebase.firestore.FieldValue.arrayUnion(d.data().uid)});
+      $('addNick').value = '';
+      note('@' + n + ' теперь в группе');
+    } catch (err) { note('Не добавился: ' + err.message); }
+  };
 
   $('nickForm').onsubmit = async e => {
     e.preventDefault();
@@ -175,7 +229,8 @@ function start() {
   function openRoom(ref, title, general) {
     if (stop) stop();
     const user = auth.currentUser;
-    room = ref;
+    room = ref; group = null;
+    $('addForm').hidden = true;
     $('title').textContent = title;
     $('side').hidden = true; $('chat').hidden = false; $('pollForm').hidden = true;
     $('list').textContent = ''; $('text').value = '';
@@ -214,8 +269,7 @@ function start() {
       down();
     }, err => {
       $('chat').hidden = true;
-      if (general) note('Доступа пока нет. Отправь админу свой код: ' + user.uid + ' (потом обнови страницу)');
-      else note('Чат не открылся: ' + err.message);
+      note('Чат не открылся: ' + err.message);
     });
   }
 
