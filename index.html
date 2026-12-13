@@ -171,7 +171,6 @@ function start() {
     $('fixed').append(
       row('Избранное', 'Сообщения себе', '#2f7de1', '★', () => openRoom(chatRef(user.uid).collection('messages'), 'Избранное')),
       row('Оповещение Самолёта', 'Как пользоваться приложением', '', 'icon', openHelp),
-      row('Общий чат', 'Все участники', '#22a565', 'О', () => openRoom(db.collection('messages'), 'Общий чат', true)),
       row('Пригласить друга', 'Отправить ссылку', '#e8434f', '+', share)
     );
     db.collection('messages').limit(1).get().catch(err => {
