@@ -24,6 +24,21 @@ button{background:var(--me);color:#fff;cursor:pointer}
 #send{display:flex;gap:8px;padding:10px}
 #note{padding:0 12px;text-align:center;overflow-wrap:anywhere;user-select:all}
 [hidden]{display:none!important}
+header{gap:8px;flex-wrap:wrap}
+#send{flex-wrap:wrap}
+#tools{display:flex;gap:6px;width:100%}
+#tools button{flex:1;padding:8px 4px;font-size:14px}
+#text{flex:1;width:auto}
+.msg audio{display:block;max-width:100%}
+.msg video{display:block;width:200px;height:200px;border-radius:50%;object-fit:cover;background:#000}
+.msg .del{display:block;margin:6px 0 0 auto;padding:2px 8px;font-size:12px;background:#0003}
+#rec{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:10px;background:var(--card)}
+#preview{width:160px;height:160px;border-radius:50%;object-fit:cover}
+#call{position:fixed;inset:0;z-index:20;background:#10131c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}
+#remote{width:100%;max-height:55vh;background:#000;border-radius:16px}
+#local{width:100px;border-radius:12px}
+#hangup{background:#e8434f}
+#accept{background:#22a565}
 #requests{flex:none}
 .req{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--card);border-bottom:1px solid #8883}
 .req span{flex:1;overflow-wrap:anywhere}
@@ -47,7 +62,7 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
 </style>
 </head>
 <body>
-<header><span id="title">Наш чат</span><span><button id="menu" hidden>Чаты</button> <button id="out" hidden>Выйти</button></span></header>
+<header><span id="title">Наш чат</span><span><span id="callBtns" hidden><button id="audioCall">Звонок</button> <button id="videoCall">Видео</button></span> <button id="menu" hidden>Чаты</button> <button id="out" hidden>Выйти</button></span></header>
 <p id="note"></p>
 <form id="login">
   <input id="name" placeholder="Имя (только при регистрации)" maxlength="30">
@@ -78,7 +93,14 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
     <button>Отправить опрос</button>
   </form>
   <input id="file" type="file" accept="image/*" hidden>
-  <form id="send"><button type="button" class="tool" id="photo">Фото</button><button type="button" class="tool" id="poll">Опрос</button><input id="text" placeholder="Сообщение" maxlength="1000" autocomplete="off"><button>➤</button></form>
+  <div id="rec" hidden><video id="preview" autoplay muted playsinline hidden></video><span id="recTime"></span><button type="button" id="recSend">Отправить</button><button type="button" id="recCancel">Отмена</button></div>
+  <form id="send"><div id="tools"><button type="button" class="tool" id="photo">Фото</button><button type="button" class="tool" id="poll">Опрос</button><button type="button" class="tool" id="voice">Голос</button><button type="button" class="tool" id="circle">Кружок</button></div><input id="text" placeholder="Сообщение" maxlength="1000" autocomplete="off"><button>➤</button></form>
+</div>
+<div id="call" hidden>
+  <b id="callText"></b>
+  <video id="remote" autoplay playsinline></video>
+  <video id="local" autoplay muted playsinline></video>
+  <span><button id="accept">Принять</button> <button id="hangup">Сбросить</button></span>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-auth-compat.js"></script>
@@ -104,6 +126,8 @@ function start() {
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth(), db = firebase.firestore();
   const ADMIN = 'WrPkKZMpSHTg2Dtu0h4KDd2Nwvf2';
+  const media = new Map();
+  let stopCalls = null;
   let stopRequests = null, waiting = 0, invite = new URLSearchParams(location.search).get('add') || '';
   let stop = null, stopContacts = null, stopGroups = null, group = null, room = null, myNick = '';
   const nickOf = async uid => { const d = await db.collection('users').doc(uid).get(); return d.exists ? d.data().username : ''; };
@@ -127,6 +151,9 @@ function start() {
     if (stop) stop();
     if (stopContacts) stopContacts();
     if (stopRequests) stopRequests();
+    if (stopCalls) stopCalls();
+    stopCalls = null; stopRec(false); endCall(false); media.clear(); peer = null;
+    $('callBtns').hidden = true;
     stopRequests = null; clearInterval(waiting);
     $('requests').textContent = '';
     if (stopGroups) stopGroups();
@@ -139,6 +166,7 @@ function start() {
     note('');
     if (!user) return;
     goHome();
+    stopCalls = listenCalls(user.uid);
     $('fixed').textContent = '';
     $('fixed').append(
       row('Избранное', 'Сообщения себе', '#2f7de1', '★', () => openRoom(chatRef(user.uid).collection('messages'), 'Избранное')),
@@ -187,6 +215,7 @@ function start() {
   }
 
   function openHelp() {
+    stopRec(false); peer = null; $('callBtns').hidden = $('out').hidden = true;
     if (stop) stop();
     stop = null; room = group = null;
     $('side').hidden = true; $('chat').hidden = false;
@@ -199,7 +228,10 @@ function start() {
       'Юзернейм: придумай его вверху списка чатов. Латиницей, от 3 до 20 символов, поменять потом нельзя.',
       'Добавить контакт: нажми + внизу, впиши юзернейм друга и нажми «Добавить». Контакт появится в ленте.',
       'Группа: нажми +, впиши название и нажми «Создать». Друзей по юзернейму добавляет создатель группы.',
-      'Фото и опросы: кнопки «Фото» и «Опрос» рядом с полем сообщения.',
+      'Фото и опросы: кнопки «Фото» и «Опрос» над полем сообщения.',
+      'Голосовые и кружки: нажми «Голос» (до 60 секунд) или «Кружок» (до 15 секунд), потом «Отправить».',
+      'Удалить: под своим сообщением нажми «Удалить» два раза. Сообщение пропадёт у всех.',
+      'Звонки: открой личный чат и нажми «Звонок» или «Видео». У друга мессенджер должен быть открыт.',
       'Избранное: твой личный чат, сюда можно писать заметки себе.',
       'Вернуться к списку: кнопка «Чаты» вверху.',
       'Новый друг: нажми «Пригласить друга» и отправь ссылку. Он зарегистрируется, а админ нажмёт «Принять».'
@@ -218,9 +250,14 @@ function start() {
   }
   const clean = v => v.trim().toLowerCase().replace(/^@/, '');
   const chatRef = other => db.collection('chats').doc([auth.currentUser.uid, other].sort().join('_'));
-  function openPrivate(other, name) { openRoom(chatRef(other).collection('messages'), '@' + name); }
+  function openPrivate(other, name) {
+    openRoom(chatRef(other).collection('messages'), '@' + name);
+    peer = {uid: other, name};
+    $('callBtns').hidden = false;
+  }
 
   function goHome() {
+    stopRec(false); peer = null; $('callBtns').hidden = true; $('out').hidden = !auth.currentUser;
     if (stop) stop();
     stop = null; room = group = null;
     $('side').hidden = false; $('chat').hidden = true;
@@ -335,7 +372,159 @@ function start() {
     });
   }
 
+  /* удаление, голосовые и кружки */
+  let rec = null;
+  async function startRec(video) {
+    if (rec || pc) return;
+    const job = rec = {target: room, parts: [], send: false};
+    try {
+      job.stream = await navigator.mediaDevices.getUserMedia({audio: true, video: video ? {facingMode: 'user', width: 240, height: 240} : false});
+      if (rec !== job) return job.stream.getTracks().forEach(t => t.stop());
+      const types = video ? ['video/webm;codecs=vp8,opus', 'video/mp4'] : ['audio/webm;codecs=opus', 'audio/mp4'];
+      const mr = job.mr = new MediaRecorder(job.stream, {mimeType: types.find(t => MediaRecorder.isTypeSupported(t)), audioBitsPerSecond: 24000, videoBitsPerSecond: 250000});
+      mr.ondataavailable = e => job.parts.push(e.data);
+      mr.onstop = () => {
+        job.stream.getTracks().forEach(t => t.stop());
+        if (!job.send) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (reader.result.length > (video ? 950000 : 400000)) return note('Запись слишком большая, сделай покороче');
+          post(video ? {video: reader.result} : {audio: reader.result}, job.target);
+        };
+        reader.readAsDataURL(new Blob(job.parts, {type: mr.mimeType}));
+      };
+      mr.start();
+      $('rec').hidden = false;
+      $('preview').hidden = !video;
+      $('preview').srcObject = video ? job.stream : null;
+      const max = video ? 15 : 60;
+      let sec = 0;
+      $('recTime').textContent = 'Запись 0 из ' + max + ' с';
+      job.timer = setInterval(() => {
+        $('recTime').textContent = 'Запись ' + (++sec) + ' из ' + max + ' с';
+        if (sec >= max) stopRec(true);
+      }, 1000);
+    } catch (err) {
+      stopRec(false);
+      note('Нет доступа к микрофону или камере');
+    }
+  }
+  function stopRec(send) {
+    const job = rec;
+    if (!job) return;
+    rec = null;
+    clearInterval(job.timer);
+    job.send = send;
+    if (job.mr && job.mr.state !== 'inactive') job.mr.stop();
+    else if (job.stream) job.stream.getTracks().forEach(t => t.stop());
+    $('rec').hidden = true;
+    $('preview').srcObject = null;
+  }
+  $('voice').onclick = () => startRec(false);
+  $('circle').onclick = () => startRec(true);
+  $('recSend').onclick = () => stopRec(true);
+  $('recCancel').onclick = () => stopRec(false);
+
+  /* звонки: соединение напрямую, через базу передаётся только приглашение */
+  let pc = null, stream = null, callDoc = null, stopCall = null, incoming = null, callId = 0, ringTimer = 0, peer = null;
+  function showCall(text, canAccept) {
+    $('call').hidden = false;
+    $('callText').textContent = text;
+    $('accept').hidden = !canAccept;
+  }
+  function endCall(remove, message) {
+    callId++;
+    clearTimeout(ringTimer);
+    if (stopCall) stopCall();
+    if (pc) pc.close();
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (remove && callDoc) callDoc.delete().catch(() => {});
+    pc = stream = callDoc = stopCall = incoming = null;
+    $('remote').srcObject = $('local').srcObject = null;
+    $('call').hidden = true;
+    if (message) note(message);
+  }
+  async function connect(video, id) {
+    const s = await navigator.mediaDevices.getUserMedia({audio: true, video: video ? {facingMode: 'user'} : false});
+    if (id !== callId) { s.getTracks().forEach(t => t.stop()); return false; }
+    stream = s;
+    $('local').srcObject = video ? s : null;
+    pc = new RTCPeerConnection({iceServers: [{urls: 'stun:stun.l.google.com:19302'}]});
+    s.getTracks().forEach(t => pc.addTrack(t, s));
+    pc.ontrack = e => $('remote').srcObject = e.streams[0];
+    pc.onconnectionstatechange = () => {
+      if (!pc) return;
+      if (pc.connectionState === 'connected') { clearTimeout(ringTimer); showCall('Идёт разговор'); }
+      if (pc.connectionState === 'failed') endCall(true, 'Не удалось соединиться. Попробуйте другую сеть.');
+    };
+    return true;
+  }
+  const gathered = conn => new Promise(done => {
+    if (conn.iceGatheringState === 'complete') return done();
+    conn.onicegatheringstatechange = () => { if (conn.iceGatheringState === 'complete') done(); };
+    setTimeout(done, 3000);
+  });
+  async function startCall(video) {
+    if (pc || incoming || !peer || !$('call').hidden) return;
+    stopRec(false);
+    const id = ++callId, to = peer, user = auth.currentUser;
+    showCall('Звоню @' + to.name + '…');
+    try {
+      if (!await connect(video, id)) return;
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
+      if (id !== callId) return;
+      const ref = db.collection('calls').doc(to.uid);
+      await ref.set({from: user.uid, fromName: myNick || user.displayName || 'друг', video, offer: pc.localDescription.sdp, time: firebase.firestore.FieldValue.serverTimestamp()});
+      if (id !== callId) return ref.delete();
+      callDoc = ref;
+      stopCall = ref.onSnapshot(snap => {
+        if (!snap.exists) return endCall(false, 'Звонок завершён');
+        const answer = snap.data().answer;
+        if (answer && pc && !pc.currentRemoteDescription) pc.setRemoteDescription({type: 'answer', sdp: answer});
+      }, () => endCall(false, 'Звонок завершён'));
+      ringTimer = setTimeout(() => endCall(true, 'Не ответили'), 45000);
+    } catch (err) {
+      if (id === callId) endCall(false, 'Не дозвониться: собеседник занят или нет доступа к микрофону');
+    }
+  }
+  function listenCalls(uid) {
+    const ref = db.collection('calls').doc(uid);
+    return ref.onSnapshot(snap => {
+      if (!snap.exists) { if (callDoc && callDoc.id === uid) endCall(false, 'Звонок завершён'); return; }
+      const d = snap.data();
+      if (pc || incoming || !$('call').hidden) return;
+      if (d.answer || (d.time && Date.now() - d.time.toMillis() > 120000)) return ref.delete().catch(() => {});
+      incoming = d;
+      callDoc = ref;
+      showCall((d.video ? 'Видеозвонок' : 'Звонок') + ' от @' + d.fromName, true);
+      if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
+      ringTimer = setTimeout(() => endCall(true), 45000);
+    }, () => {});
+  }
+  $('accept').onclick = async () => {
+    const d = incoming, id = callId;
+    if (!d || pc) return;
+    stopRec(false);
+    showCall('Соединяю…');
+    try {
+      if (!await connect(d.video, id)) return;
+      await pc.setRemoteDescription({type: 'offer', sdp: d.offer});
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      if (id !== callId) return;
+      await callDoc.update({answer: pc.localDescription.sdp});
+    } catch (err) {
+      if (id === callId) endCall(true, 'Не получилось ответить: проверь доступ к микрофону');
+    }
+  };
+  $('hangup').onclick = () => endCall(true);
+  $('audioCall').onclick = () => startCall(false);
+  $('videoCall').onclick = () => startCall(true);
+  window.addEventListener('pagehide', () => { stopRec(false); if (pc || incoming) endCall(true); });
+
   function openRoom(ref, title, general) {
+    stopRec(false); peer = null; media.clear(); $('callBtns').hidden = $('out').hidden = true;
     if (stop) stop();
     const user = auth.currentUser;
     room = ref; group = null;
@@ -345,7 +534,7 @@ function start() {
     $('side').hidden = true; $('chat').hidden = false; $('pollForm').hidden = true;
     $('list').textContent = ''; $('text').value = '';
     note('');
-    stop = ref.orderBy('time').limitToLast(60).onSnapshot(snap => {
+    stop = ref.orderBy('time').limitToLast(40).onSnapshot(snap => {
       const list = $('list');
       const bottom = !list.childElementCount || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
       const top = list.scrollTop;
@@ -357,7 +546,18 @@ function start() {
         const t = m.time ? m.time.toDate().toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'}) : '…';
         who.textContent = m.name + ' · ' + t;
         div.append(who);
-        if (typeof m.image === 'string' && m.image.startsWith('data:image/jpeg;base64,')) {
+        const kind = typeof m.audio === 'string' && m.audio.startsWith('data:audio/') ? 'audio'
+          : typeof m.video === 'string' && m.video.startsWith('data:video/') ? 'video' : '';
+        if (kind) {
+          let el = media.get(doc.id);
+          if (!el) {
+            el = document.createElement(kind);
+            el.controls = true; el.playsInline = true; el.preload = 'metadata';
+            el.onloadedmetadata = down; el.src = m[kind];
+            media.set(doc.id, el);
+          }
+          div.append(el);
+        } else if (typeof m.image === 'string' && m.image.startsWith('data:image/jpeg;base64,')) {
           const img = document.createElement('img');
           img.alt = 'Фото'; img.onload = down; img.src = m.image;
           div.append(img);
@@ -373,6 +573,16 @@ function start() {
             div.append(btn);
           });
         } else div.append(m.text || '');
+        if (m.uid === user.uid) {
+          const del = document.createElement('button');
+          let sure = false;
+          del.type = 'button'; del.className = 'del'; del.textContent = 'Удалить';
+          del.onclick = () => {
+            if (!sure) { sure = true; del.textContent = 'Точно удалить?'; return; }
+            doc.ref.delete().catch(err => note('Не удалилось: ' + err.message));
+          };
+          div.append(del);
+        }
         list.append(div);
       });
       list.scrollTop = top;
