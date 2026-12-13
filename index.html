@@ -24,6 +24,9 @@ button{background:var(--me);color:#fff;cursor:pointer}
 #send{display:flex;gap:8px;padding:10px}
 #note{padding:0 12px;text-align:center;overflow-wrap:anywhere;user-select:all}
 [hidden]{display:none!important}
+#side{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+#side form{display:flex;gap:8px}
+#contacts{display:flex;flex-direction:column;gap:8px}
 .msg img{display:block;max-width:100%;max-height:50vh;border-radius:10px}
 .msg .opt{position:relative;display:block;width:100%;margin-top:6px;text-align:left;background:#8883;color:inherit;border:2px solid transparent}
 .msg .opt.my{border-color:currentColor}
@@ -33,7 +36,7 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
 </style>
 </head>
 <body>
-<header><span>Наш чат</span><button id="out" hidden>Выйти</button></header>
+<header><span id="title">Наш чат</span><span><button id="menu" hidden>Чаты</button> <button id="out" hidden>Выйти</button></span></header>
 <p id="note"></p>
 <form id="login">
   <input id="name" placeholder="Имя (только при регистрации)" maxlength="30">
@@ -42,6 +45,13 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
   <button name="in">Войти</button>
   <button name="up">Зарегистрироваться</button>
 </form>
+<div id="side" hidden>
+  <form id="nickForm" hidden><input id="nick" placeholder="Придумай юзернейм" maxlength="20" autocapitalize="off"><button>Занять</button></form>
+  <b id="mine"></b>
+  <form id="find"><input id="who" placeholder="Юзернейм друга" maxlength="21" autocapitalize="off"><button>Найти</button></form>
+  <button id="general">Общий чат</button>
+  <div id="contacts"></div>
+</div>
 <div id="chat" hidden>
   <div id="list"></div>
   <form id="pollForm" hidden>
@@ -75,7 +85,8 @@ else start();
 function start() {
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth(), db = firebase.firestore();
-  let stop = null;
+  let stop = null, stopContacts = null, room = null, myNick = '';
+  const nickOf = async uid => { const d = await db.collection('users').doc(uid).get(); return d.exists ? d.data().username : ''; };
 
   $('login').onsubmit = async e => {
     e.preventDefault();
@@ -94,12 +105,82 @@ function start() {
 
   auth.onAuthStateChanged(user => {
     if (stop) stop();
+    if (stopContacts) stopContacts();
+    stop = stopContacts = null; myNick = '';
     $('login').hidden = !!user;
-    $('chat').hidden = $('out').hidden = !user;
-    $('list').textContent = '';
+    $('out').hidden = $('menu').hidden = !user;
+    $('chat').hidden = $('side').hidden = true;
+    $('contacts').textContent = $('mine').textContent = '';
+    $('title').textContent = 'Наш чат';
     note('');
     if (!user) return;
-    stop = db.collection('messages').orderBy('time').limitToLast(60).onSnapshot(snap => {
+    openRoom(db.collection('messages'), 'Общий чат', true);
+    nickOf(user.uid).then(n => { myNick = n; showNick(); }).catch(() => {});
+    stopContacts = db.collection('chats').where('users', 'array-contains', user.uid).onSnapshot(async snap => {
+      const ids = snap.docs.map(d => d.data().users.find(u => u !== user.uid));
+      const names = await Promise.all(ids.map(id => nickOf(id).catch(() => '')));
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+      $('contacts').textContent = '';
+      ids.forEach((id, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = '@' + (names[i] || '?');
+        btn.onclick = () => openPrivate(id, names[i]);
+        $('contacts').append(btn);
+      });
+    }, () => {});
+  });
+
+  function showNick() {
+    $('nickForm').hidden = !!myNick;
+    $('mine').textContent = myNick ? 'Мой юзернейм: @' + myNick : '';
+  }
+  const clean = v => v.trim().toLowerCase().replace(/^@/, '');
+  const chatRef = other => db.collection('chats').doc([auth.currentUser.uid, other].sort().join('_'));
+  function openPrivate(other, name) { openRoom(chatRef(other).collection('messages'), '@' + name); }
+
+  $('menu').onclick = () => {
+    const show = $('side').hidden;
+    $('side').hidden = !show; $('chat').hidden = show; note('');
+  };
+  $('general').onclick = () => openRoom(db.collection('messages'), 'Общий чат', true);
+
+  $('nickForm').onsubmit = async e => {
+    e.preventDefault();
+    const n = clean($('nick').value), uid = auth.currentUser.uid;
+    if (!/^[a-z0-9_]{3,20}$/.test(n)) return note('Юзернейм: от 3 до 20 символов, латинские буквы, цифры и _');
+    const batch = db.batch();
+    batch.set(db.collection('usernames').doc(n), {uid});
+    batch.set(db.collection('users').doc(uid), {username: n});
+    try { await batch.commit(); myNick = n; showNick(); note('Готово!'); }
+    catch (err) { note('Не вышло: возможно, такой юзернейм уже занят'); }
+  };
+
+  $('find').onsubmit = async e => {
+    e.preventDefault();
+    if (!myNick) return note('Сначала придумай себе юзернейм');
+    const n = clean($('who').value);
+    if (!/^[a-z0-9_]{3,20}$/.test(n)) return note('Такого юзернейма не бывает');
+    try {
+      const d = await db.collection('usernames').doc(n).get();
+      if (!d.exists) return note('Никого не нашлось');
+      const other = d.data().uid, uid = auth.currentUser.uid;
+      if (other === uid) return note('Это ты сам');
+      await chatRef(other).set({users: [uid, other].sort()});
+      $('who').value = '';
+      openPrivate(other, n);
+    } catch (err) { note('Ошибка поиска: ' + err.message); }
+  };
+
+  function openRoom(ref, title, general) {
+    if (stop) stop();
+    const user = auth.currentUser;
+    room = ref;
+    $('title').textContent = title;
+    $('side').hidden = true; $('chat').hidden = false; $('pollForm').hidden = true;
+    $('list').textContent = ''; $('text').value = '';
+    note('');
+    stop = ref.orderBy('time').limitToLast(60).onSnapshot(snap => {
       const list = $('list');
       const bottom = !list.childElementCount || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
       const top = list.scrollTop;
@@ -131,12 +212,16 @@ function start() {
       });
       list.scrollTop = top;
       down();
-    }, () => { $('chat').hidden = true; note('Доступа пока нет. Отправь админу свой код: ' + user.uid + ' (потом обнови страницу)'); });
-  });
+    }, err => {
+      $('chat').hidden = true;
+      if (general) note('Доступа пока нет. Отправь админу свой код: ' + user.uid + ' (потом обнови страницу)');
+      else note('Чат не открылся: ' + err.message);
+    });
+  }
 
-  const post = data => {
+  const post = (data, target = room) => {
     const user = auth.currentUser;
-    return db.collection('messages').add({
+    return target.add({
       ...data, uid: user.uid, name: user.displayName || user.email.split('@')[0],
       time: firebase.firestore.FieldValue.serverTimestamp()
     }).catch(err => note('Не отправилось: ' + err.message));
@@ -147,6 +232,7 @@ function start() {
     const file = $('file').files[0];
     $('file').value = '';
     if (!file) return;
+    const target = room;
     try {
       const bmp = await createImageBitmap(file);
       const c = document.createElement('canvas');
@@ -161,7 +247,7 @@ function start() {
         size *= .8;
       } while (data.length > 300000 && size > 100);
       note('');
-      post({image: data});
+      post({image: data}, target);
     } catch (err) { note('Не получилось открыть это фото'); }
   };
 
