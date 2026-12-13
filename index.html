@@ -24,6 +24,9 @@ button{background:var(--me);color:#fff;cursor:pointer}
 #send{display:flex;gap:8px;padding:10px}
 #note{padding:0 12px;text-align:center;overflow-wrap:anywhere;user-select:all}
 [hidden]{display:none!important}
+#requests{flex:none}
+.req{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--card);border-bottom:1px solid #8883}
+.req span{flex:1;overflow-wrap:anywhere}
 #side{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:90px}
 #side form,#mine{padding:8px 12px}
 #addPanel{background:var(--card)}
@@ -60,6 +63,7 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
     <form id="find"><input id="who" placeholder="Юзернейм друга" maxlength="21" autocapitalize="off"><button>Добавить</button></form>
     <form id="newGroup"><input id="groupName" placeholder="Название новой группы" maxlength="40"><button>Создать</button></form>
   </div>
+  <div id="requests"></div>
   <div id="fixed"></div>
   <div id="contacts"></div>
   <div id="groups"></div>
@@ -99,6 +103,8 @@ else start();
 function start() {
   firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth(), db = firebase.firestore();
+  const ADMIN = 'WrPkKZMpSHTg2Dtu0h4KDd2Nwvf2';
+  let stopRequests = null, waiting = 0, invite = new URLSearchParams(location.search).get('add') || '';
   let stop = null, stopContacts = null, stopGroups = null, group = null, room = null, myNick = '';
   const nickOf = async uid => { const d = await db.collection('users').doc(uid).get(); return d.exists ? d.data().username : ''; };
 
@@ -120,6 +126,9 @@ function start() {
   auth.onAuthStateChanged(user => {
     if (stop) stop();
     if (stopContacts) stopContacts();
+    if (stopRequests) stopRequests();
+    stopRequests = null; clearInterval(waiting);
+    $('requests').textContent = '';
     if (stopGroups) stopGroups();
     stop = stopContacts = stopGroups = null; room = group = null; myNick = '';
     $('login').hidden = !!user;
@@ -134,12 +143,13 @@ function start() {
     $('fixed').append(
       row('Избранное', 'Сообщения себе', '#2f7de1', '★', () => openRoom(chatRef(user.uid).collection('messages'), 'Избранное')),
       row('Оповещение Самолёта', 'Как пользоваться приложением', '', 'icon', openHelp),
-      row('Общий чат', 'Все участники', '#22a565', 'О', () => openRoom(db.collection('messages'), 'Общий чат', true))
+      row('Общий чат', 'Все участники', '#22a565', 'О', () => openRoom(db.collection('messages'), 'Общий чат', true)),
+      row('Пригласить друга', 'Отправить ссылку', '#e8434f', '+', share)
     );
     db.collection('messages').limit(1).get().catch(err => {
       if (err.code !== 'permission-denied') return note('Нет связи: ' + err.message);
       $('side').hidden = true; $('menu').hidden = true;
-      note('Доступа пока нет. Отправь админу свой код: ' + user.uid + ' (потом обнови страницу)');
+      askAccess(user);
     });
     stopGroups = db.collection('groups').where('users', 'array-contains', user.uid).onSnapshot(snap => {
       $('groups').textContent = '';
@@ -149,7 +159,8 @@ function start() {
         $('groups').append(btn);
       });
     }, () => {});
-    nickOf(user.uid).then(n => { myNick = n; showNick(); }).catch(() => {});
+    nickOf(user.uid).then(n => { myNick = n; showNick(); useInvite(); }).catch(() => {});
+    if (user.uid === ADMIN) stopRequests = db.collection('requests').onSnapshot(showRequests, () => {});
     stopContacts = db.collection('chats').where('users', 'array-contains', user.uid).onSnapshot(async snap => {
       const ids = snap.docs.map(d => d.data().users.find(u => u !== user.uid)).filter(Boolean);
       const names = await Promise.all(ids.map(id => nickOf(id).catch(() => '')));
@@ -191,7 +202,7 @@ function start() {
       'Фото и опросы: кнопки «Фото» и «Опрос» рядом с полем сообщения.',
       'Избранное: твой личный чат, сюда можно писать заметки себе.',
       'Вернуться к списку: кнопка «Чаты» вверху.',
-      'Новый друг: пусть зарегистрируется и пришлёт админу свой код, тогда админ даст ему доступ.'
+      'Новый друг: нажми «Пригласить друга» и отправь ссылку. Он зарегистрируется, а админ нажмёт «Принять».'
     ].forEach(text => {
       const div = document.createElement('div');
       div.className = 'msg';
@@ -256,14 +267,13 @@ function start() {
     const batch = db.batch();
     batch.set(db.collection('usernames').doc(n), {uid});
     batch.set(db.collection('users').doc(uid), {username: n});
-    try { await batch.commit(); myNick = n; showNick(); note('Готово!'); }
+    try { await batch.commit(); myNick = n; showNick(); note('Готово!'); useInvite(); }
     catch (err) { note('Не вышло: возможно, такой юзернейм уже занят'); }
   };
 
-  $('find').onsubmit = async e => {
-    e.preventDefault();
+  async function addContact(name) {
     if (!myNick) return note('Сначала придумай себе юзернейм');
-    const n = clean($('who').value);
+    const n = clean(name);
     if (!/^[a-z0-9_]{3,20}$/.test(n)) return note('Такого юзернейма не бывает');
     try {
       const d = await db.collection('usernames').doc(n).get();
@@ -274,7 +284,56 @@ function start() {
       $('who').value = '';
       openPrivate(other, n);
     } catch (err) { note('Ошибка поиска: ' + err.message); }
-  };
+  }
+  $('find').onsubmit = e => { e.preventDefault(); return addContact($('who').value); };
+
+  /* ссылка-приглашение: ?add=юзернейм */
+  function useInvite() {
+    if (!invite || !myNick || clean(invite) === myNick) return;
+    const n = invite;
+    invite = '';
+    addContact(n);
+  }
+  async function share() {
+    const url = location.origin + location.pathname + (myNick ? '?add=' + myNick : '');
+    try {
+      if (navigator.share) await navigator.share({title: 'Наш чат', text: 'Заходи в мой мессенджер', url});
+      else { await navigator.clipboard.writeText(url); note('Ссылка скопирована'); }
+    } catch (err) { if (err.name !== 'AbortError') note('Ссылка: ' + url); }
+  }
+
+  /* заявки на вход */
+  async function askAccess(user) {
+    const name = ($('name').value.trim() || user.displayName || user.email.split('@')[0]).slice(0, 30);
+    try {
+      await db.collection('requests').doc(user.uid).set({name, email: user.email});
+    } catch (err) {
+      return note('Доступа пока нет. Отправь админу свой код: ' + user.uid + ' (потом обнови страницу)');
+    }
+    note('Заявка отправлена. Когда админ её примет, чат откроется сам.');
+    clearInterval(waiting);
+    waiting = setInterval(() => db.collection('messages').limit(1).get().then(() => location.reload()).catch(() => {}), 10000);
+  }
+  function showRequests(snap) {
+    $('requests').textContent = '';
+    snap.docs.forEach(d => {
+      const r = d.data(), line = document.createElement('div'), text = document.createElement('span');
+      const yes = document.createElement('button'), no = document.createElement('button');
+      line.className = 'req';
+      text.textContent = 'Заявка: ' + r.name + ' (' + r.email + ')';
+      yes.type = no.type = 'button';
+      yes.textContent = 'Принять'; no.textContent = '✕';
+      yes.onclick = () => {
+        const batch = db.batch();
+        batch.set(db.collection('members').doc(d.id), {name: r.name});
+        batch.delete(db.collection('requests').doc(d.id));
+        batch.commit().catch(err => note('Не получилось: ' + err.message));
+      };
+      no.onclick = () => db.collection('requests').doc(d.id).delete().catch(err => note(err.message));
+      line.append(text, yes, no);
+      $('requests').append(line);
+    });
+  }
 
   function openRoom(ref, title, general) {
     if (stop) stop();
