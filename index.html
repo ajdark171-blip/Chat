@@ -61,9 +61,40 @@ header{gap:8px;flex-wrap:wrap}
 #pollForm{display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--card)}
 textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;background:var(--card);color:var(--text)}
 </style>
+<style>
+:root{--bg:#dfe6f0;--card:#fff;--text:#151a24;--me:#4a63e0;--bar:#4a63e0;--mine:#dcE4ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1119;--card:#1a2130;--text:#e9edf6;--me:#6d83f2;--bar:#1a2130;--mine:#33418a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1119;--card:#1a2130;--text:#e9edf6;--me:#6d83f2;--bar:#1a2130;--mine:#33418a;color-scheme:dark}
+:root[data-theme="light"]{--bg:#dfe6f0;--card:#fff;--text:#151a24;--me:#4a63e0;--bar:#4a63e0;--mine:#dce4ff;color-scheme:light}
+header{background:var(--bar);color:#fff;font-size:19px;min-height:58px;box-shadow:0 2px 6px #0003;z-index:2}
+header button{background:#fff2;padding:8px 10px;font-size:15px}
+#side,#settings{background:var(--card)}
+.row{border-bottom:0;position:relative}
+.row::after{content:"";position:absolute;left:76px;right:0;bottom:0;border-bottom:1px solid #8884}
+.row:active{background:#8882}
+.ava{background-size:cover;background-position:center}
+#list{gap:4px;padding:10px 8px;background-image:radial-gradient(#8883 1.5px,transparent 1.5px);background-size:22px 22px}
+.msg{padding:6px 10px;border-radius:16px 16px 16px 4px;box-shadow:0 1px 2px #0002}
+.msg.me{background:var(--mine);color:var(--text);border-radius:16px 16px 4px 16px}
+.msg .who{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--me);opacity:1}
+.msg .mini{width:22px;height:22px;border-radius:50%;background:#8886 center/cover;flex:none}
+.msg .time{text-align:right;font-size:11px;opacity:.55}
+#send{background:var(--card);align-items:center;padding:8px}
+#text{border-radius:22px;border-color:transparent;background:#8882}
+#attach,#send>button:last-child{width:46px;height:46px;flex:none;border-radius:50%;padding:0}
+#attach{background:transparent;color:var(--me)}
+#tools{background:var(--bg)}
+#settings{flex:1;overflow-y:auto;display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:16px}
+#bigAva{align-self:center;width:110px;height:110px;font-size:44px;background-color:#4a63e0}
+#profile{padding:0;gap:8px}
+.themes{display:flex;gap:8px}
+.themes button{flex:1;background:#8883;color:var(--text)}
+.themes button.on{background:var(--me);color:#fff}
+#out{background:#d94452}
+</style>
 </head>
 <body>
-<header><span id="title">Самолёт</span><span><span id="callBtns" hidden><button id="audioCall">Звонок</button> <button id="videoCall">Видео</button></span> <button id="menu" hidden>Чаты</button> <button id="out" hidden>Выйти</button></span></header>
+<header><span id="title">Самолёт</span><span><button id="gear" hidden>Настройки</button><span id="callBtns" hidden><button id="audioCall">Звонок</button> <button id="videoCall">Видео</button></span> <button id="menu" hidden>Чаты</button></span></header>
 <p id="note"></p>
 <form id="login">
   <input id="name" placeholder="Имя (только при регистрации)" maxlength="30">
@@ -80,15 +111,28 @@ textarea{font:inherit;border-radius:12px;padding:12px;border:1px solid #8886;bac
     <form id="newGroup"><input id="groupName" placeholder="Название новой группы" maxlength="40"><button>Создать</button></form>
   </div>
   <div id="requests"></div>
-  <form id="profile" hidden>
-    <input id="myName" placeholder="Моё имя" maxlength="30">
-    <input id="myUser" placeholder="Мой юзернейм" maxlength="21" autocapitalize="off">
-    <button>Сохранить</button>
-  </form>
   <div id="fixed"></div>
   <div id="contacts"></div>
   <div id="groups"></div>
   <button type="button" id="plus" aria-label="Добавить контакт или группу">+</button>
+</div>
+<div id="settings" hidden>
+  <span id="bigAva" class="ava"></span>
+  <button type="button" id="setAva">Поставить аватарку</button>
+  <input id="avaFile" type="file" accept="image/*" hidden>
+  <b id="myNick"></b>
+  <form id="profile">
+    <input id="myName" placeholder="Моё имя" maxlength="30">
+    <input id="myUser" placeholder="Мой юзернейм" maxlength="21" autocapitalize="off">
+    <button>Сохранить</button>
+  </form>
+  <b>Тема</b>
+  <div class="themes">
+    <button type="button" id="themeAuto">Как в телефоне</button>
+    <button type="button" id="themeLight">Светлая</button>
+    <button type="button" id="themeDark">Тёмная</button>
+  </div>
+  <button type="button" id="out">Выйти из аккаунта</button>
 </div>
 <div id="chat" hidden>
   <form id="addForm" hidden><input id="addNick" placeholder="Добавить по юзернейму" maxlength="21" autocapitalize="off"><button>Добавить</button></form>
@@ -124,6 +168,18 @@ const firebaseConfig = {
 
 const $ = id => document.getElementById(id);
 const note = t => $('note').textContent = t;
+function setTheme(theme) {
+  if (theme === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  [['themeAuto', 'auto'], ['themeLight', 'light'], ['themeDark', 'dark']].forEach(([id, v]) => $(id).className = v === theme ? 'on' : '');
+  try { localStorage.setItem('theme', theme); } catch (e) {}
+}
+let savedTheme = 'auto';
+try { savedTheme = localStorage.getItem('theme') || 'auto'; } catch (e) {}
+setTheme(savedTheme);
+$('themeAuto').onclick = () => setTheme('auto');
+$('themeLight').onclick = () => setTheme('light');
+$('themeDark').onclick = () => setTheme('dark');
 $('login').onsubmit = e => e.preventDefault();
 if (firebaseConfig.apiKey === 'ВСТАВЬ') note('Сначала вставь свой firebaseConfig в код файла');
 else start();
@@ -165,7 +221,8 @@ function start() {
     if (stopGroups) stopGroups();
     stop = stopContacts = stopGroups = null; room = group = null; myNick = '';
     $('login').hidden = !!user;
-    $('out').hidden = $('menu').hidden = !user;
+    $('menu').hidden = $('gear').hidden = $('settings').hidden = true;
+    avatars.clear();
     $('chat').hidden = $('side').hidden = true;
     $('contacts').textContent = $('groups').textContent = $('mine').textContent = '';
     $('title').textContent = 'Самолёт';
@@ -175,7 +232,6 @@ function start() {
     stopCalls = listenCalls(user.uid);
     $('fixed').textContent = '';
     $('fixed').append(
-      row('Мой профиль', 'Изменить имя и юзернейм', '#555d75', '✎', openProfile),
       row('Избранное', 'Сообщения себе', '#2f7de1', '★', () => openRoom(chatRef(user.uid).collection('messages'), 'Избранное')),
       row('Оповещение Самолёта', 'Как пользоваться приложением', '', 'icon', openHelp),
       row('Пригласить друга', 'Отправить ссылку', '#e8434f', '+', share)
@@ -202,13 +258,13 @@ function start() {
       $('contacts').textContent = '';
       ids.forEach((id, i) => {
         const name = names[i] || '?';
-        const btn = row('@' + name, 'Личный чат', '#f08a1d', name[0].toUpperCase(), () => openPrivate(id, name));
+        const btn = row('@' + name, 'Личный чат', '#f08a1d', name[0].toUpperCase(), () => openPrivate(id, name), id);
         $('contacts').append(btn);
       });
     }, () => {});
   });
 
-  function row(title, sub, color, letter, open) {
+  function row(title, sub, color, letter, open, uid) {
     const btn = document.createElement('button'), box = document.createElement('span'),
       name = document.createElement('b'), info = document.createElement('small');
     const ava = document.createElement(letter === 'icon' ? 'img' : 'span');
@@ -217,11 +273,12 @@ function start() {
     else { ava.textContent = letter; ava.style.background = color; }
     name.textContent = title; info.textContent = sub;
     box.append(name, info); btn.append(ava, box); btn.onclick = open;
+    if (uid) applyAvatar(ava, uid);
     return btn;
   }
 
   function openHelp() {
-    stopRec(false); peer = null; $('callBtns').hidden = $('out').hidden = true;
+    stopRec(false); peer = null; $('callBtns').hidden = $('gear').hidden = $('settings').hidden = true; $('menu').hidden = false;
     if (stop) stop();
     stop = null; room = group = null;
     $('side').hidden = true; $('chat').hidden = false;
@@ -231,7 +288,7 @@ function start() {
     note('');
     [
       'Привет! Это твой мессенджер. Вот как им пользоваться.',
-      'Юзернейм: придумай его вверху списка чатов. Латиницей, от 3 до 20 символов. Имя и юзернейм меняются в «Мой профиль».',
+      'Юзернейм: придумай его вверху списка чатов. Латиницей, от 3 до 20 символов. Имя и юзернейм меняются в «Настройки», там же аватарка и тема.',
       'Добавить контакт: нажми + внизу, впиши юзернейм друга и нажми «Добавить». Контакт появится в ленте.',
       'Группа: нажми +, впиши название и нажми «Создать». Друзей по юзернейму добавляет создатель группы.',
       'Фото и опросы: нажми + слева от поля сообщения.',
@@ -250,11 +307,50 @@ function start() {
   }
   $('plus').onclick = () => $('addPanel').hidden = !$('addPanel').hidden;
 
-  function openProfile() {
-    $('profile').hidden = !$('profile').hidden;
-    $('myName').value = auth.currentUser.displayName || '';
-    $('myUser').value = myNick;
+  const avatars = new Map();
+  function getAvatar(uid) {
+    if (!avatars.has(uid)) avatars.set(uid, db.collection('avatars').doc(uid).get()
+      .then(d => { const v = d.exists ? d.data().data : ''; return typeof v === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v) ? v : ''; })
+      .catch(() => ''));
+    return avatars.get(uid);
   }
+  function applyAvatar(el, uid) {
+    getAvatar(uid).then(v => { if (v) { el.style.backgroundImage = 'url(' + v + ')'; el.textContent = ''; } });
+  }
+  function openSettings() {
+    if (stop) stop();
+    stop = null;
+    const user = auth.currentUser;
+    $('side').hidden = $('chat').hidden = $('gear').hidden = true;
+    $('settings').hidden = $('menu').hidden = false;
+    $('title').textContent = 'Настройки';
+    $('myName').value = user.displayName || '';
+    $('myUser').value = myNick;
+    $('myNick').textContent = myNick ? '@' + myNick : '';
+    $('bigAva').textContent = (user.displayName || '?')[0].toUpperCase();
+    $('bigAva').style.backgroundImage = '';
+    applyAvatar($('bigAva'), user.uid);
+    note('');
+  }
+  $('gear').onclick = openSettings;
+  $('setAva').onclick = () => $('avaFile').click();
+  $('avaFile').onchange = async () => {
+    const file = $('avaFile').files[0], uid = auth.currentUser.uid;
+    $('avaFile').value = '';
+    if (!file) return;
+    try {
+      const bmp = await createImageBitmap(file), c = document.createElement('canvas');
+      const side = Math.min(bmp.width, bmp.height);
+      c.width = c.height = 160;
+      c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 160, 160);
+      const data = c.toDataURL('image/jpeg', .75);
+      await db.collection('avatars').doc(uid).set({data});
+      avatars.set(uid, Promise.resolve(data));
+      applyAvatar($('bigAva'), uid);
+      note('Аватарка обновлена!');
+    } catch (err) { note('Не получилось поставить аватарку'); }
+  };
+
   $('profile').onsubmit = async e => {
     e.preventDefault();
     const user = auth.currentUser, name = $('myName').value.trim(), n = clean($('myUser').value);
@@ -271,7 +367,7 @@ function start() {
         myNick = n;
         showNick();
       }
-      $('profile').hidden = true;
+      $('myNick').textContent = '@' + myNick;
       note('Сохранено!');
     } catch (err) { note('Не сохранилось: возможно, юзернейм занят'); }
   };
@@ -293,11 +389,13 @@ function start() {
   }
 
   function goHome() {
-    stopRec(false); peer = null; $('callBtns').hidden = true; $('out').hidden = !auth.currentUser;
+    stopRec(false); peer = null; $('callBtns').hidden = true;
     if (stop) stop();
     stop = null; room = group = null;
     $('side').hidden = false; $('chat').hidden = true;
-    $('addPanel').hidden = $('profile').hidden = true;
+    $('addPanel').hidden = true;
+    $('settings').hidden = $('menu').hidden = true;
+    $('gear').hidden = !auth.currentUser;
     $('title').textContent = 'Самолёт';
     note('');
   }
@@ -560,7 +658,7 @@ function start() {
   window.addEventListener('pagehide', () => { stopRec(false); if (pc || incoming) endCall(true); });
 
   function openRoom(ref, title, general) {
-    stopRec(false); peer = null; media.clear(); $('callBtns').hidden = $('out').hidden = true;
+    stopRec(false); peer = null; media.clear(); $('callBtns').hidden = $('gear').hidden = $('settings').hidden = true; $('menu').hidden = false;
     if (stop) stop();
     const user = auth.currentUser;
     room = ref; group = null;
@@ -578,11 +676,17 @@ function start() {
       list.textContent = '';
       const down = () => { if (bottom) list.scrollTop = list.scrollHeight; };
       snap.forEach(doc => {
-        const m = doc.data(), div = document.createElement('div'), who = document.createElement('small');
+        const m = doc.data(), div = document.createElement('div'), who = document.createElement('small'), stamp = document.createElement('div');
         div.className = 'msg' + (m.uid === user.uid ? ' me' : '');
         const t = m.time ? m.time.toDate().toLocaleTimeString('ru', {hour: '2-digit', minute: '2-digit'}) : '…';
-        who.textContent = m.name + ' · ' + t;
-        div.append(who);
+        stamp.className = 'time'; stamp.textContent = t;
+        if (m.uid !== user.uid) {
+          const mini = document.createElement('span'), label = document.createElement('span');
+          who.className = 'who'; mini.className = 'mini'; label.textContent = m.name;
+          applyAvatar(mini, m.uid);
+          who.append(mini, label);
+          div.append(who);
+        }
         const kind = typeof m.audio === 'string' && m.audio.startsWith('data:audio/') ? 'audio'
           : typeof m.video === 'string' && m.video.startsWith('data:video/') ? 'video' : '';
         if (kind) {
@@ -610,6 +714,7 @@ function start() {
             div.append(btn);
           });
         } else div.append(m.text || '');
+        div.append(stamp);
         if (m.uid === user.uid) {
           const del = document.createElement('button');
           let sure = false;
