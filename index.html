@@ -91,10 +91,18 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
 .themes button{flex:1;background:#8883;color:var(--text)}
 .themes button.on{background:var(--me);color:#fff}
 #out{background:#d94452}
+#headBox{display:flex;align-items:center;gap:10px;min-width:0}
+#headAva{width:40px;height:40px;font-size:18px;background-color:#f08a1d}
+#headBox.tap,.msg .who{cursor:pointer}
+#profile label{display:flex;gap:10px;align-items:center}
+#showMail{width:20px;height:20px;flex:none}
+#card{position:fixed;inset:0;z-index:10;background:var(--card);overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 16px;overflow-wrap:anywhere;text-align:center}
+#cardAva{width:140px;height:140px;font-size:56px;background-color:#f08a1d}
+#cardName{font-size:22px;font-weight:700}
 </style>
 </head>
 <body>
-<header><span id="title">Самолёт</span><span><button id="gear" hidden>Настройки</button><span id="callBtns" hidden><button id="audioCall">Звонок</button> <button id="videoCall">Видео</button></span> <button id="menu" hidden>Чаты</button></span></header>
+<header><span id="headBox"><span id="headAva" class="ava" hidden></span><span id="title">Самолёт</span></span><span><button id="gear" hidden>Настройки</button><span id="callBtns" hidden><button id="audioCall">Звонок</button> <button id="videoCall">Видео</button></span> <button id="menu" hidden>Чаты</button></span></header>
 <p id="note"></p>
 <form id="login">
   <input id="name" placeholder="Имя (только при регистрации)" maxlength="30">
@@ -124,6 +132,8 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
   <form id="profile">
     <input id="myName" placeholder="Моё имя" maxlength="30">
     <input id="myUser" placeholder="Мой юзернейм" maxlength="21" autocapitalize="off">
+    <input id="myAbout" placeholder="О себе" maxlength="140">
+    <label><input type="checkbox" id="showMail"> Показывать мою почту другим</label>
     <button>Сохранить</button>
   </form>
   <b>Тема</b>
@@ -145,6 +155,15 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
   <input id="file" type="file" accept="image/*" hidden>
   <div id="rec" hidden><video id="preview" autoplay muted playsinline hidden></video><span id="recTime"></span><button type="button" id="recSend">Отправить</button><button type="button" id="recCancel">Отмена</button></div>
   <form id="send"><div id="tools" hidden><button type="button" class="tool" id="photo">Фото</button><button type="button" class="tool" id="poll">Опрос</button><button type="button" class="tool" id="voice">Голос</button><button type="button" class="tool" id="circle">Кружок</button></div><button type="button" id="attach" aria-label="Вложения">+</button><input id="text" placeholder="Сообщение" maxlength="1000" autocomplete="off"><button>➤</button></form>
+</div>
+<div id="card" hidden>
+  <span id="cardAva" class="ava"></span>
+  <span id="cardName"></span>
+  <span id="cardNick"></span>
+  <span id="cardAbout"></span>
+  <span id="cardMail"></span>
+  <button type="button" id="cardWrite">Написать</button>
+  <button type="button" id="cardClose">Закрыть</button>
 </div>
 <div id="call" hidden>
   <b id="callText"></b>
@@ -222,7 +241,7 @@ function start() {
     stop = stopContacts = stopGroups = null; room = group = null; myNick = '';
     $('login').hidden = !!user;
     $('menu').hidden = $('gear').hidden = $('settings').hidden = true;
-    avatars.clear();
+    avatars.clear(); $('card').hidden = true; cardJob++;
     $('chat').hidden = $('side').hidden = true;
     $('contacts').textContent = $('groups').textContent = $('mine').textContent = '';
     $('title').textContent = 'Самолёт';
@@ -230,6 +249,7 @@ function start() {
     if (!user) return;
     goHome();
     stopCalls = listenCalls(user.uid);
+    publishProfile().catch(() => {});
     $('fixed').textContent = '';
     $('fixed').append(
       row('Избранное', 'Сообщения себе', '#2f7de1', '★', () => openRoom(chatRef(user.uid).collection('messages'), 'Избранное')),
@@ -278,6 +298,7 @@ function start() {
   }
 
   function openHelp() {
+    headReset();
     stopRec(false); peer = null; $('callBtns').hidden = $('gear').hidden = $('settings').hidden = true; $('menu').hidden = false;
     if (stop) stop();
     stop = null; room = group = null;
@@ -291,6 +312,7 @@ function start() {
       'Юзернейм: придумай его вверху списка чатов. Латиницей, от 3 до 20 символов. Имя и юзернейм меняются в «Настройки», там же аватарка и тема.',
       'Добавить контакт: нажми + внизу, впиши юзернейм друга и нажми «Добавить». Контакт появится в ленте.',
       'Группа: нажми +, впиши название и нажми «Создать». Друзей по юзернейму добавляет создатель группы.',
+      'Профиль: в личном чате нажми на имя или аватарку вверху, в группе на имя над сообщением.',
       'Фото и опросы: нажми + слева от поля сообщения.',
       'Голосовые и кружки: нажми +, выбери «Голос» (до 60 секунд) или «Кружок» (до 15 секунд), потом «Отправить».',
       'Удалить: под своим сообщением нажми «Удалить» два раза. Сообщение пропадёт у всех.',
@@ -307,6 +329,57 @@ function start() {
   }
   $('plus').onclick = () => $('addPanel').hidden = !$('addPanel').hidden;
 
+  /* профили */
+  let cardJob = 0;
+  async function readProfile(uid) {
+    const d = await db.collection('profiles').doc(uid).get();
+    return d.exists ? d.data() : null;
+  }
+  async function publishProfile() {
+    const user = auth.currentUser;
+    const old = await readProfile(user.uid);
+    const name = (user.displayName || $('name').value.trim() || user.email.split('@')[0]).slice(0, 30);
+    await db.collection('profiles').doc(user.uid).set({name, about: old ? old.about : '', email: old ? old.email : user.email});
+  }
+  function headReset() {
+    $('headAva').hidden = true;
+    $('headAva').style.backgroundImage = '';
+    $('headBox').className = '';
+    $('card').hidden = true;
+    cardJob++;
+  }
+  async function showProfile(uid) {
+    const job = ++cardJob;
+    $('card').hidden = false;
+    $('cardName').textContent = 'Загрузка…';
+    $('cardNick').textContent = $('cardAbout').textContent = $('cardMail').textContent = '';
+    $('cardAva').textContent = '';
+    $('cardAva').style.backgroundImage = '';
+    $('cardWrite').hidden = true;
+    try {
+      const [p, nick] = await Promise.all([readProfile(uid), nickOf(uid)]);
+      if (job !== cardJob) return;
+      const name = (p && p.name) || (nick ? '@' + nick : 'Без имени');
+      $('cardName').textContent = name;
+      $('cardNick').textContent = nick ? '@' + nick : 'Юзернейм не задан';
+      $('cardAbout').textContent = p && p.about ? 'О себе: ' + p.about : '';
+      $('cardMail').textContent = p && p.email ? 'Почта: ' + p.email : 'Почта не указана';
+      $('cardAva').textContent = name.replace('@', '')[0].toUpperCase();
+      applyAvatar($('cardAva'), uid);
+      $('cardWrite').hidden = !nick || uid === auth.currentUser.uid || (peer && peer.uid === uid);
+      $('cardWrite').onclick = async () => {
+        try {
+          await chatRef(uid).set({users: [auth.currentUser.uid, uid].sort()});
+          openPrivate(uid, nick);
+        } catch (err) { $('cardName').textContent = 'Чат не открылся'; }
+      };
+    } catch (err) {
+      if (job === cardJob) $('cardName').textContent = 'Профиль не открылся. Проверь правила Firebase.';
+    }
+  }
+  $('cardClose').onclick = () => { $('card').hidden = true; cardJob++; };
+  $('headBox').onclick = () => { if (peer) showProfile(peer.uid); };
+
   const avatars = new Map();
   function getAvatar(uid) {
     if (!avatars.has(uid)) avatars.set(uid, db.collection('avatars').doc(uid).get()
@@ -318,6 +391,7 @@ function start() {
     getAvatar(uid).then(v => { if (v) { el.style.backgroundImage = 'url(' + v + ')'; el.textContent = ''; } });
   }
   function openSettings() {
+    headReset();
     if (stop) stop();
     stop = null;
     const user = auth.currentUser;
@@ -331,6 +405,14 @@ function start() {
     $('bigAva').style.backgroundImage = '';
     applyAvatar($('bigAva'), user.uid);
     note('');
+    $('myAbout').value = '';
+    $('showMail').checked = true;
+    $('myAbout').disabled = $('showMail').disabled = true;
+    readProfile(user.uid).then(p => {
+      $('myAbout').value = (p && p.about) || '';
+      $('showMail').checked = !p || !!p.email;
+      $('myAbout').disabled = $('showMail').disabled = false;
+    }).catch(() => {});
   }
   $('gear').onclick = openSettings;
   $('setAva').onclick = () => $('avaFile').click();
@@ -358,6 +440,7 @@ function start() {
     if (!/^[a-z0-9_]{3,20}$/.test(n)) return note('Юзернейм: от 3 до 20 символов, латинские буквы, цифры и _');
     try {
       await user.updateProfile({displayName: name});
+      if (!$('myAbout').disabled) await db.collection('profiles').doc(user.uid).set({name: name.slice(0, 30), about: $('myAbout').value.trim(), email: $('showMail').checked ? user.email : ''});
       if (n !== myNick) {
         const batch = db.batch();
         batch.set(db.collection('usernames').doc(n), {uid: user.uid});
@@ -385,10 +468,15 @@ function start() {
   function openPrivate(other, name) {
     openRoom(chatRef(other).collection('messages'), '@' + name);
     peer = {uid: other, name};
+    $('headAva').hidden = false;
+    $('headAva').textContent = (name || '?')[0].toUpperCase();
+    $('headBox').className = 'tap';
+    applyAvatar($('headAva'), other);
     $('callBtns').hidden = false;
   }
 
   function goHome() {
+    headReset();
     stopRec(false); peer = null; $('callBtns').hidden = true;
     if (stop) stop();
     stop = null; room = group = null;
@@ -658,6 +746,7 @@ function start() {
   window.addEventListener('pagehide', () => { stopRec(false); if (pc || incoming) endCall(true); });
 
   function openRoom(ref, title, general) {
+    headReset();
     stopRec(false); peer = null; media.clear(); $('callBtns').hidden = $('gear').hidden = $('settings').hidden = true; $('menu').hidden = false;
     if (stop) stop();
     const user = auth.currentUser;
@@ -685,6 +774,7 @@ function start() {
           who.className = 'who'; mini.className = 'mini'; label.textContent = m.name;
           applyAvatar(mini, m.uid);
           who.append(mini, label);
+          who.onclick = () => showProfile(m.uid);
           div.append(who);
         }
         const kind = typeof m.audio === 'string' && m.audio.startsWith('data:audio/') ? 'audio'
