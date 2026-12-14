@@ -154,10 +154,10 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
 <div id="board" hidden>
   <div id="boardTools">
     <input type="color" id="ink" value="#22346b" aria-label="Цвет">
-    <select id="thick" aria-label="Толщина"><option value="4">Тонко</option><option value="10">Средне</option><option value="30">Жирно</option></select>
-    <button type="button" id="pixel">Пиксели: нет</button>
+    <select id="thick" aria-label="Размер пикселя"><option value="4">Мелкий</option><option value="10" selected>Средний</option><option value="30">Крупный</option></select>
     <button type="button" id="move">Двигать</button>
-    <button type="button" id="zoom">Весь лист</button>
+    <button type="button" id="zoomOut" aria-label="Отдалить">−</button>
+    <button type="button" id="zoomIn" aria-label="Приблизить">+</button>
     <button type="button" id="undo">Отменить</button>
     <button type="button" id="clearAll" hidden>Очистить</button>
   </div>
@@ -333,7 +333,7 @@ function start() {
       'Добавить контакт: нажми + внизу, впиши юзернейм друга и нажми «Добавить». Контакт появится в ленте.',
       'Группа: нажми +, впиши название и нажми «Создать». Друзей по юзернейму добавляет создатель группы.',
       'Профиль: в личном чате нажми на имя или аватарку вверху, в группе на имя над сообщением.',
-      'Общий лист: рисуют все участники. Кнопка «Пиксели» включает рисование квадратиками. «Двигать» листает лист, «Отменить» убирает твою последнюю линию.',
+      'Общий лист: рисуют все участники. Рисуем пикселями, кнопки + и − приближают и отдаляют. «Двигать» листает лист, «Отменить» убирает твою последнюю линию.',
       'Фото и опросы: нажми + слева от поля сообщения.',
       'Голосовые и кружки: нажми +, выбери «Голос» (до 60 секунд) или «Кружок» (до 15 секунд), потом «Отправить».',
       'Удалить: под своим сообщением нажми «Удалить» два раза. Сообщение пропадёт у всех.',
@@ -352,7 +352,7 @@ function start() {
 
   /* общий лист */
   const BW = 1600, BH = 2200, ctx = $('paper').getContext('2d');
-  let stopBoard = null, line = null, moving = false, pixels = false;
+  let stopBoard = null, line = null, moving = false, zoom = 1000;
   /* пиксельная линия начинается с -1, дальше идут углы клеток */
   const CELL = {4: 8, 10: 16, 30: 32};
   const drawn = new Map();
@@ -414,7 +414,7 @@ function start() {
   const snapCell = ([x, y], size) => [Math.floor(x / size) * size, Math.floor(y / size) * size];
   function newLine(p) {
     const width = Number($('thick').value);
-    return {color: $('ink').value, width, points: pixels ? [-1, ...snapCell(p, CELL[width])] : p};
+    return {color: $('ink').value, width, points: [-1, ...snapCell(p, CELL[width])]};
   }
   function addPixels(p) {
     const size = CELL[line.width], [x, y] = snapCell(p, size), [px, py] = line.points.slice(-2);
@@ -430,11 +430,6 @@ function start() {
       line = {color, width, points: [-1, ...last]};
     }
   }
-  $('pixel').onclick = () => {
-    saveLine();
-    pixels = !pixels;
-    $('pixel').textContent = pixels ? 'Пиксели: да' : 'Пиксели: нет';
-  };
   $('paper').onpointerdown = e => {
     if (moving || line || !e.isPrimary) return;
     $('paper').setPointerCapture(e.pointerId);
@@ -443,11 +438,7 @@ function start() {
   };
   $('paper').onpointermove = e => {
     if (!line || !e.isPrimary) return;
-    if (line.points[0] === -1) return addPixels(point(e));
-    const last = line.points.slice(-2), p = point(e);
-    drawStroke({color: line.color, width: line.width, points: [...last, ...p]});
-    line.points.push(...p);
-    if (line.points.length >= 800) { saveLine(); line = newLine(p); }
+    addPixels(point(e));
   };
   $('paper').onpointerup = $('paper').onpointercancel = e => { if (e.isPrimary) saveLine(); };
   $('move').onclick = () => {
@@ -456,11 +447,19 @@ function start() {
     $('paper').style.touchAction = moving ? 'pan-x pan-y' : 'none';
     $('move').textContent = moving ? 'Рисовать' : 'Двигать';
   };
-  $('zoom').onclick = () => {
-    const whole = $('paper').style.width !== '100%';
-    $('paper').style.width = whole ? '100%' : '1000px';
-    $('zoom').textContent = whole ? 'Крупнее' : 'Весь лист';
-  };
+  /* приближение: середина экрана остаётся на месте */
+  function setZoom(width) {
+    const box = $('sheet');
+    const next = Math.max(box.clientWidth || 300, Math.min(6400, width));
+    const old = $('paper').getBoundingClientRect().width || zoom;
+    const x = (box.scrollLeft + box.clientWidth / 2) / old, y = (box.scrollTop + box.clientHeight / 2) / old;
+    zoom = next;
+    $('paper').style.width = next + 'px';
+    box.scrollLeft = x * next - box.clientWidth / 2;
+    box.scrollTop = y * next - box.clientHeight / 2;
+  }
+  $('zoomIn').onclick = () => setZoom(zoom * 1.5);
+  $('zoomOut').onclick = () => setZoom(zoom / 1.5);
   $('undo').onclick = () => {
     const mine = [...drawn].filter(([, d]) => d.uid === auth.currentUser.uid).pop();
     if (mine) db.collection('strokes').doc(mine[0]).delete().catch(err => note('Не отменилось: ' + err.message));
