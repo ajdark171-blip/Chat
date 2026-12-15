@@ -107,9 +107,34 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
 #cardAva{width:140px;height:140px;font-size:56px;background-color:#f08a1d}
 #cardName{font-size:22px;font-weight:700}
 </style>
+<style>
+header{justify-content:flex-start}
+#headBox{flex:1;min-width:0}
+header .hr{display:flex;gap:6px;align-items:center}
+button svg{display:block;pointer-events:none}
+header button,#boardTools button{display:grid;place-items:center;min-width:40px;height:40px;padding:0 8px}
+#tools button,#call button,#sendBtn,#attach,#plus,#cardClose,#cardWrite,#recSend,#recCancel,#setAva,#out{display:grid;place-items:center}
+#tools button{height:46px}
+#call .callRow{display:flex;gap:30px}
+#call button{width:64px;height:64px;border-radius:50%;padding:0}
+#setAva{width:52px;height:52px;border-radius:50%;padding:0;align-self:center}
+#out{width:52px;height:52px;border-radius:50%;padding:0;align-self:center}
+#cardClose,#cardWrite{width:52px;height:52px;border-radius:50%;padding:0}
+#boardTools button.on{background:#fff;color:var(--me)}
+.msg .del{display:flex;align-items:center;gap:4px;margin-left:auto}
+.req button{display:grid;place-items:center;padding:8px}
+.rowline{display:flex;flex:none;align-items:center;background:var(--card)}
+.rowline .row{flex:1;min-width:0}
+.rowdel{background:transparent;color:#d94452;padding:12px;display:grid;place-items:center}
+#ask{position:fixed;inset:0;z-index:30;background:#0008;display:grid;place-items:center;padding:20px}
+#askBox{background:var(--card);color:var(--text);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:16px;max-width:340px;text-align:center}
+#askYes{background:#d94452}
+#askNo{background:#8884;color:var(--text)}
+.ava svg{margin:auto}
+</style>
 </head>
 <body>
-<header><span id="headBox"><span id="headAva" class="ava" hidden></span><span id="title">Самолёт</span></span><span><button id="gear" hidden>Настройки</button><span id="callBtns" hidden><button id="audioCall">Звонок</button> <button id="videoCall">Видео</button></span> <button id="menu" hidden>Чаты</button></span></header>
+<header><button id="menu" hidden></button><span id="headBox"><span id="headAva" class="ava" hidden></span><span id="title">Самолёт</span></span><span class="hr"><span id="callBtns" hidden><button id="audioCall"></button><button id="videoCall"></button></span><button id="gear" hidden></button></span></header>
 <p id="note"></p>
 <form id="login">
   <input id="name" placeholder="Имя (только при регистрации)" maxlength="30">
@@ -133,7 +158,7 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
 </div>
 <div id="settings" hidden>
   <span id="bigAva" class="ava"></span>
-  <button type="button" id="setAva">Поставить аватарку</button>
+  <button type="button" id="setAva"></button>
   <input id="avaFile" type="file" accept="image/*" hidden>
   <b id="myNick"></b>
   <form id="profile">
@@ -155,11 +180,12 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
   <div id="boardTools">
     <input type="color" id="ink" value="#22346b" aria-label="Цвет">
     <select id="thick" aria-label="Размер пикселя"><option value="4">Мелкий</option><option value="10" selected>Средний</option><option value="30">Крупный</option></select>
-    <button type="button" id="move">Двигать</button>
-    <button type="button" id="zoomOut" aria-label="Отдалить">−</button>
-    <button type="button" id="zoomIn" aria-label="Приблизить">+</button>
-    <button type="button" id="undo">Отменить</button>
-    <button type="button" id="clearAll" hidden>Очистить</button>
+    <button type="button" id="move"></button>
+    <button type="button" id="erase"></button>
+    <button type="button" id="zoomOut"></button>
+    <button type="button" id="zoomIn"></button>
+    <button type="button" id="undo"></button>
+    <button type="button" id="clearAll" hidden></button>
   </div>
   <div id="sheet"><canvas id="paper" width="1600" height="2200"></canvas></div>
 </div>
@@ -172,8 +198,8 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
     <button>Отправить опрос</button>
   </form>
   <input id="file" type="file" accept="image/*" hidden>
-  <div id="rec" hidden><video id="preview" autoplay muted playsinline hidden></video><span id="recTime"></span><button type="button" id="recSend">Отправить</button><button type="button" id="recCancel">Отмена</button></div>
-  <form id="send"><div id="tools" hidden><button type="button" class="tool" id="photo">Фото</button><button type="button" class="tool" id="poll">Опрос</button><button type="button" class="tool" id="voice">Голос</button><button type="button" class="tool" id="circle">Кружок</button></div><button type="button" id="attach" aria-label="Вложения">+</button><input id="text" placeholder="Сообщение" maxlength="1000" autocomplete="off"><button>➤</button></form>
+  <div id="rec" hidden><video id="preview" autoplay muted playsinline hidden></video><span id="recTime"></span><button type="button" id="recSend"></button><button type="button" id="recCancel"></button></div>
+  <form id="send"><div id="tools" hidden><button type="button" class="tool" id="photo"></button><button type="button" class="tool" id="poll"></button><button type="button" class="tool" id="voice"></button><button type="button" class="tool" id="circle"></button></div><button type="button" id="attach" aria-label="Вложения">+</button><input id="text" placeholder="Сообщение" maxlength="1000" autocomplete="off"><button id="sendBtn"></button></form>
 </div>
 <div id="card" hidden>
   <span id="cardAva" class="ava"></span>
@@ -181,14 +207,15 @@ header button{background:#fff2;padding:8px 10px;font-size:15px}
   <span id="cardNick"></span>
   <span id="cardAbout"></span>
   <span id="cardMail"></span>
-  <button type="button" id="cardWrite">Написать</button>
-  <button type="button" id="cardClose">Закрыть</button>
+  <button type="button" id="cardWrite"></button>
+  <button type="button" id="cardClose"></button>
 </div>
+<div id="ask" hidden><div id="askBox"><span id="askText"></span><span><button type="button" id="askYes">Удалить</button> <button type="button" id="askNo">Отмена</button></span></div></div>
 <div id="call" hidden>
   <b id="callText"></b>
   <video id="remote" autoplay playsinline></video>
   <video id="local" autoplay muted playsinline></video>
-  <span><button id="accept">Принять</button> <button id="hangup">Сбросить</button></span>
+  <span class="callRow"><button id="accept"></button> <button id="hangup"></button></span>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-app-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/firebase@10.12.5/firebase-auth-compat.js"></script>
@@ -206,6 +233,46 @@ const firebaseConfig = {
 
 const $ = id => document.getElementById(id);
 const note = t => $('note').textContent = t;
+const ICONS = {
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  gear: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  hangup: '<g transform="rotate(135 12 12)"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></g>',
+  video: '<rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/>',
+  clip: '<path d="M20 11l-8 8a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M3 17l5-5 4 4 3-3 6 6"/>',
+  poll: '<path d="M5 20V10M12 20V4M19 20v-7"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  circle: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  send: '<path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/>',
+  undo: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  hand: '<path d="M8 12V5a1.5 1.5 0 0 1 3 0v6M11 11V3.5a1.5 1.5 0 0 1 3 0V11M14 11V5a1.5 1.5 0 0 1 3 0v8c0 5-3 8-6 8s-5-2-7-6l-1-3a1.5 1.5 0 0 1 3-1l2 2"/>',
+  pencil: '<path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/>',
+  eraser: '<path d="M3 16l9-10 8 8-6 6H8z"/><path d="M8 20h12"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+  camera: '<rect x="3" y="7" width="18" height="13" rx="2"/><circle cx="12" cy="13" r="4"/><path d="M8 7l1.5-3h5L16 7"/>',
+  logout: '<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  userplus: '<circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
+  check: '<path d="M5 12l5 5 10-10"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>'
+};
+const ico = (n, size = 22) => '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[n] + '</svg>';
+function setIcon(id, name, label, size) {
+  const el = $(id);
+  el.innerHTML = ico(name, size);
+  el.setAttribute('aria-label', label);
+  el.title = label;
+}
+[['menu','back','Назад'],['gear','gear','Настройки'],['audioCall','phone','Позвонить'],['videoCall','video','Видеозвонок'],
+ ['attach','clip','Вложения'],['photo','image','Фото'],['poll','poll','Опрос'],['voice','mic','Голосовое'],['circle','circle','Кружок'],
+ ['sendBtn','send','Отправить'],['plus','plus','Добавить контакт или группу',28],['recSend','send','Отправить запись'],['recCancel','x','Отмена'],
+ ['cardWrite','send','Написать'],['cardClose','x','Закрыть'],['accept','phone','Принять',28],['hangup','hangup','Сбросить',28],
+ ['undo','undo','Отменить'],['move','hand','Двигать лист'],['erase','eraser','Ластик'],['zoomIn','plus','Приблизить'],['zoomOut','minus','Отдалить'],
+ ['clearAll','trash','Очистить лист'],['setAva','camera','Поставить аватарку',26],['out','logout','Выйти из аккаунта',26]
+].forEach(a => setIcon(...a));
 function setTheme(theme) {
   if (theme === 'auto') delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
@@ -271,10 +338,10 @@ function start() {
     publishProfile().catch(() => {});
     $('fixed').textContent = '';
     $('fixed').append(
-      row('Общий лист', 'Рисуем все вместе', '#22a565', '✎', openBoard),
-      row('Избранное', 'Сообщения себе', '#2f7de1', '★', () => openRoom(chatRef(user.uid).collection('messages'), 'Избранное')),
+      row('Общий лист', 'Рисуем все вместе', '#22a565', 'ico:pencil', openBoard),
+      row('Избранное', 'Сообщения себе', '#2f7de1', 'ico:bookmark', () => openRoom(chatRef(user.uid).collection('messages'), 'Избранное')),
       row('Оповещение Самолёта', 'Как пользоваться приложением', '', 'icon', openHelp),
-      row('Пригласить друга', 'Отправить ссылку', '#e8434f', '+', share)
+      row('Пригласить друга', 'Отправить ссылку', '#e8434f', 'ico:userplus', share)
     );
     db.collection('messages').limit(1).get().catch(err => {
       if (err.code !== 'permission-denied') return note('Нет связи: ' + err.message);
@@ -286,19 +353,23 @@ function start() {
       snap.docs.forEach(d => {
         const g = d.data();
         const btn = row(g.title, 'Группа, участников: ' + g.users.length, '#8e4fd6', (g.title[0] || '?').toUpperCase(), () => openGroup(d.id, g.title, g.owner));
-        $('groups').append(btn);
+        const mineGroup = g.owner === user.uid, ref = db.collection('groups').doc(d.id);
+        $('groups').append(withDelete(btn, mineGroup ? 'Удалить группу' : 'Выйти из группы',
+          mineGroup ? 'Удалить группу «' + g.title + '» вместе с перепиской у всех участников?' : 'Выйти из группы «' + g.title + '»?',
+          () => mineGroup ? deleteGroup(ref) : ref.update({users: firebase.firestore.FieldValue.arrayRemove(user.uid)})));
       });
     }, () => {});
     nickOf(user.uid).then(n => { myNick = n; showNick(); useInvite(); }).catch(() => {});
     if (user.uid === ADMIN) stopRequests = db.collection('requests').onSnapshot(showRequests, () => {});
     stopContacts = db.collection('chats').where('users', 'array-contains', user.uid).onSnapshot(async snap => {
       const ids = snap.docs.map(d => d.data().users.find(u => u !== user.uid)).filter(Boolean);
-      const names = await Promise.all(ids.map(id => nickOf(id).catch(() => '')));
+      const names = await Promise.all(ids.map(id => nameOf(id)));
       if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
       $('contacts').textContent = '';
       ids.forEach((id, i) => {
         const name = names[i] || '?';
-        const btn = row('@' + name, 'Личный чат', '#f08a1d', name[0].toUpperCase(), () => openPrivate(id, name), id);
+        const btn = withDelete(row(name, 'Личный чат', '#f08a1d', name[0].toUpperCase(), () => openPrivate(id, name), id), 'Удалить чат',
+          'Удалить переписку с «' + name + '» у вас обоих? Вернуть её будет нельзя.', () => deleteChat(id));
         $('contacts').append(btn);
       });
     }, () => {});
@@ -310,6 +381,7 @@ function start() {
     const ava = document.createElement(letter === 'icon' ? 'img' : 'span');
     btn.type = 'button'; btn.className = 'row'; ava.className = 'ava';
     if (letter === 'icon') { ava.src = 'icon.png'; ava.alt = ''; }
+    else if (letter.startsWith('ico:')) { ava.innerHTML = ico(letter.slice(4), 28); ava.style.background = color; }
     else { ava.textContent = letter; ava.style.background = color; }
     name.textContent = title; info.textContent = sub;
     box.append(name, info); btn.append(ava, box); btn.onclick = open;
@@ -318,7 +390,7 @@ function start() {
   }
 
   function openHelp() {
-    headReset();
+    headReset(); navPush();
     stopRec(false); peer = null; $('callBtns').hidden = $('gear').hidden = $('settings').hidden = true; $('menu').hidden = false;
     if (stop) stop();
     stop = null; room = group = null;
@@ -333,10 +405,10 @@ function start() {
       'Добавить контакт: нажми + внизу, впиши юзернейм друга и нажми «Добавить». Контакт появится в ленте.',
       'Группа: нажми +, впиши название и нажми «Создать». Друзей по юзернейму добавляет создатель группы.',
       'Профиль: в личном чате нажми на имя или аватарку вверху, в группе на имя над сообщением.',
-      'Общий лист: рисуют все участники. Рисуем пикселями, кнопки + и − приближают и отдаляют. «Двигать» листает лист, «Отменить» убирает твою последнюю линию.',
+      'Общий лист: рисуют все участники. Рисуем пикселями, кнопки + и − приближают и отдаляют, ластик стирает только твои рисунки. «Двигать» листает лист, «Отменить» убирает твою последнюю линию.',
       'Фото и опросы: нажми + слева от поля сообщения.',
-      'Голосовые и кружки: нажми +, выбери «Голос» (до 60 секунд) или «Кружок» (до 15 секунд), потом «Отправить».',
-      'Удалить: под своим сообщением нажми «Удалить» два раза. Сообщение пропадёт у всех.',
+      'Голосовые и кружки: нажми скрепку, выбери микрофон (до 60 секунд) или «Кружок» (до 15 секунд), потом «Отправить».',
+      'Удалить сообщение: под своим сообщением нажми значок корзины и подтверди. Удалить чат: значок корзины справа в списке.',
       'Звонки: открой личный чат и нажми «Звонок» или «Видео». У друга мессенджер должен быть открыт.',
       'Избранное: твой личный чат, сюда можно писать заметки себе.',
       'Вернуться к списку: кнопка «Чаты» вверху.',
@@ -352,7 +424,7 @@ function start() {
 
   /* общий лист */
   const BW = 1600, BH = 2200, ctx = $('paper').getContext('2d');
-  let stopBoard = null, line = null, moving = false, zoom = 1000;
+  let stopBoard = null, line = null, moving = false, erasing = false, er = null, zoom = 1000, redrawTimer = 0;
   /* пиксельная линия начинается с -1, дальше идут углы клеток */
   const CELL = {4: 8, 10: 16, 30: 32};
   const drawn = new Map();
@@ -382,7 +454,7 @@ function start() {
     $('board').hidden = true;
   }
   function openBoard() {
-    headReset();
+    headReset(); navPush();
     if (stop) stop();
     stop = null; room = group = peer = null;
     $('side').hidden = $('chat').hidden = $('settings').hidden = $('gear').hidden = $('callBtns').hidden = true;
@@ -395,6 +467,7 @@ function start() {
       let removed = false;
       snap.docChanges().forEach(ch => {
         if (ch.type === 'removed') { drawn.delete(ch.doc.id); removed = true; }
+        else if (ch.type === 'modified') { drawn.set(ch.doc.id, ch.doc.data()); removed = true; }
         else if (!drawn.has(ch.doc.id)) { const d = ch.doc.data(); drawn.set(ch.doc.id, d); drawStroke(d); }
       });
       if (removed) redraw();
@@ -431,22 +504,71 @@ function start() {
     }
   }
   $('paper').onpointerdown = e => {
-    if (moving || line || !e.isPrimary) return;
+    if (moving || line || er || !e.isPrimary) return;
     $('paper').setPointerCapture(e.pointerId);
+    if (erasing) { er = {changed: new Set(), last: null}; return eraseAt(point(e)); }
     line = newLine(point(e));
     drawStroke(line);
   };
   $('paper').onpointermove = e => {
+    if (er && e.isPrimary) return eraseAt(point(e));
     if (!line || !e.isPrimary) return;
     addPixels(point(e));
   };
-  $('paper').onpointerup = $('paper').onpointercancel = e => { if (e.isPrimary) saveLine(); };
-  $('move').onclick = () => {
-    saveLine();
-    moving = !moving;
+  $('paper').onpointerup = $('paper').onpointercancel = e => { if (e.isPrimary) { saveLine(); commitErase(); } };
+  /* ластик стирает только твои клетки */
+  function eraseRect(x, y, size) {
+    const uid = auth.currentUser.uid;
+    drawn.forEach((d, id) => {
+      if (d.uid !== uid || !Array.isArray(d.points)) return;
+      const pts = d.points;
+      if (pts[0] !== -1) {
+        for (let i = 0; i + 1 < pts.length; i += 2) {
+          if (pts[i] > x - size && pts[i] < x + size * 2 && pts[i + 1] > y - size && pts[i + 1] < y + size * 2) { d.points = []; er.changed.add(id); return; }
+        }
+        return;
+      }
+      const cs = CELL[d.width], kept = [-1];
+      let hit = false;
+      for (let i = 1; i + 1 < pts.length; i += 2) {
+        const cx = pts[i], cy = pts[i + 1];
+        if (cx < x + size && cx + cs > x && cy < y + size && cy + cs > y) hit = true; else kept.push(cx, cy);
+      }
+      if (hit) { d.points = kept; er.changed.add(id); }
+    });
+  }
+  function eraseAt(p) {
+    const size = CELL[Number($('thick').value)], [x, y] = snapCell(p, size), from = er.last || [x, y];
+    const n = Math.max(1, Math.round(Math.max(Math.abs(x - from[0]), Math.abs(y - from[1])) / size));
+    for (let i = 1; i <= n; i++) {
+      const [rx, ry] = snapCell([from[0] + (x - from[0]) * i / n + size / 2, from[1] + (y - from[1]) * i / n + size / 2], size);
+      eraseRect(rx, ry, size);
+    }
+    er.last = [x, y];
+    if (!redrawTimer) redrawTimer = setTimeout(() => { redrawTimer = 0; redraw(); }, 30);
+  }
+  function commitErase() {
+    const job = er;
+    er = null;
+    if (!job) return;
+    job.changed.forEach(id => {
+      const d = drawn.get(id), ref = db.collection('strokes').doc(id);
+      if (!d) return;
+      const empty = d.points.length < 2 || (d.points[0] === -1 && d.points.length < 3);
+      (empty ? ref.delete() : ref.update({points: d.points})).catch(err => note('Не стёрлось: ' + err.message));
+    });
+    redraw();
+  }
+  function setTool(tool) {
+    saveLine(); commitErase();
+    moving = tool === 'move';
+    erasing = tool === 'erase';
     $('paper').style.touchAction = moving ? 'pan-x pan-y' : 'none';
-    $('move').textContent = moving ? 'Рисовать' : 'Двигать';
-  };
+    $('move').className = moving ? 'on' : '';
+    $('erase').className = erasing ? 'on' : '';
+  }
+  $('move').onclick = () => setTool(moving ? 'draw' : 'move');
+  $('erase').onclick = () => setTool(erasing ? 'draw' : 'erase');
   /* приближение: середина экрана остаётся на месте */
   function setZoom(width) {
     const box = $('sheet');
@@ -483,6 +605,10 @@ function start() {
   };
 
   /* профили */
+  async function nameOf(uid) {
+    try { const p = await readProfile(uid); if (p && p.name) return p.name; } catch (e) {}
+    return nickOf(uid).catch(() => '') || '?';
+  }
   let cardJob = 0;
   async function readProfile(uid) {
     const d = await db.collection('profiles').doc(uid).get();
@@ -524,7 +650,7 @@ function start() {
       $('cardWrite').onclick = async () => {
         try {
           await chatRef(uid).set({users: [auth.currentUser.uid, uid].sort()});
-          openPrivate(uid, nick);
+          openPrivate(uid, name);
         } catch (err) { $('cardName').textContent = 'Чат не открылся'; }
       };
     } catch (err) {
@@ -545,7 +671,7 @@ function start() {
     getAvatar(uid).then(v => { if (v) { el.style.backgroundImage = 'url(' + v + ')'; el.textContent = ''; } });
   }
   function openSettings() {
-    headReset();
+    headReset(); navPush();
     if (stop) stop();
     stop = null;
     const user = auth.currentUser;
@@ -613,6 +739,44 @@ function start() {
   $('attach').onclick = () => $('tools').hidden = !$('tools').hidden;
   ['photo', 'poll', 'voice', 'circle'].forEach(id => $(id).addEventListener('click', () => $('tools').hidden = true));
 
+  /* удаление чатов */
+  function askDelete(text, run) {
+    $('askText').textContent = text;
+    $('ask').hidden = false;
+    $('askYes').onclick = async () => {
+      $('ask').hidden = true;
+      try { await run(); } catch (err) { note('Не удалилось: ' + err.message); }
+    };
+    $('askNo').onclick = () => $('ask').hidden = true;
+  }
+  function withDelete(btn, label, text, run) {
+    const wrap = document.createElement('div'), del = document.createElement('button');
+    wrap.className = 'rowline';
+    del.type = 'button'; del.className = 'rowdel';
+    del.innerHTML = ico('trash', 20); del.setAttribute('aria-label', label); del.title = label;
+    del.onclick = () => askDelete(text, run);
+    wrap.append(btn, del);
+    return wrap;
+  }
+  async function wipe(col) {
+    for (;;) {
+      const snap = await col.limit(60).get();
+      if (snap.empty) return;
+      const batch = db.batch();
+      snap.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+  }
+  async function deleteChat(other) {
+    const ref = chatRef(other);
+    await wipe(ref.collection('messages'));
+    await ref.delete();
+  }
+  async function deleteGroup(ref) {
+    await wipe(ref.collection('messages'));
+    await ref.delete();
+  }
+
   function showNick() {
     $('nickForm').hidden = !!myNick;
     $('mine').textContent = myNick ? 'Мой юзернейм: @' + myNick : '';
@@ -620,7 +784,7 @@ function start() {
   const clean = v => v.trim().toLowerCase().replace(/^@/, '');
   const chatRef = other => db.collection('chats').doc([auth.currentUser.uid, other].sort().join('_'));
   function openPrivate(other, name) {
-    openRoom(chatRef(other).collection('messages'), '@' + name);
+    openRoom(chatRef(other).collection('messages'), name);
     peer = {uid: other, name};
     $('headAva').hidden = false;
     $('headAva').textContent = (name || '?')[0].toUpperCase();
@@ -641,7 +805,14 @@ function start() {
     $('title').textContent = 'Самолёт';
     note('');
   }
-  $('menu').onclick = goHome;
+  function navPush() {
+    try { if (!(history.state && history.state.s)) history.pushState({s: 1}, ''); } catch (e) {}
+  }
+  window.addEventListener('popstate', () => { if (auth.currentUser) goHome(); });
+  $('menu').onclick = () => {
+    try { if (history.state && history.state.s) return history.back(); } catch (e) {}
+    goHome();
+  };
 
   function openGroup(id, title, owner) {
     const ref = db.collection('groups').doc(id);
@@ -695,7 +866,7 @@ function start() {
       if (other === uid) return note('Это ты сам');
       await chatRef(other).set({users: [uid, other].sort()});
       $('who').value = '';
-      openPrivate(other, n);
+      openPrivate(other, await nameOf(other));
     } catch (err) { note('Ошибка поиска: ' + err.message); }
   }
   $('find').onsubmit = e => { e.preventDefault(); return addContact($('who').value); };
@@ -735,7 +906,7 @@ function start() {
       line.className = 'req';
       text.textContent = 'Заявка: ' + r.name + ' (' + r.email + ')';
       yes.type = no.type = 'button';
-      yes.textContent = 'Принять'; no.textContent = '✕';
+      yes.innerHTML = ico('check', 18); no.innerHTML = ico('x', 18); yes.setAttribute('aria-label', 'Принять'); no.setAttribute('aria-label', 'Отклонить');
       yes.onclick = () => {
         const batch = db.batch();
         batch.set(db.collection('members').doc(d.id), {name: r.name});
@@ -844,14 +1015,14 @@ function start() {
     if (pc || incoming || !peer || !$('call').hidden) return;
     stopRec(false);
     const id = ++callId, to = peer, user = auth.currentUser;
-    showCall('Звоню @' + to.name + '…');
+    showCall('Звоню: ' + to.name + '…');
     try {
       if (!await connect(video, id)) return;
       await pc.setLocalDescription(await pc.createOffer());
       await gathered(pc);
       if (id !== callId) return;
       const ref = db.collection('calls').doc(to.uid);
-      await ref.set({from: user.uid, fromName: myNick || user.displayName || 'друг', video, offer: pc.localDescription.sdp, time: firebase.firestore.FieldValue.serverTimestamp()});
+      await ref.set({from: user.uid, fromName: user.displayName || myNick || 'друг', video, offer: pc.localDescription.sdp, time: firebase.firestore.FieldValue.serverTimestamp()});
       if (id !== callId) return ref.delete();
       callDoc = ref;
       stopCall = ref.onSnapshot(snap => {
@@ -873,7 +1044,7 @@ function start() {
       if (d.answer || (d.time && Date.now() - d.time.toMillis() > 120000)) return ref.delete().catch(() => {});
       incoming = d;
       callDoc = ref;
-      showCall((d.video ? 'Видеозвонок' : 'Звонок') + ' от @' + d.fromName, true);
+      showCall((d.video ? 'Видеозвонок' : 'Звонок') + ' от ' + d.fromName, true);
       if (navigator.vibrate) navigator.vibrate([400, 200, 400, 200, 400]);
       ringTimer = setTimeout(() => endCall(true), 45000);
     }, () => {});
@@ -900,7 +1071,7 @@ function start() {
   window.addEventListener('pagehide', () => { stopRec(false); if (pc || incoming) endCall(true); });
 
   function openRoom(ref, title, general) {
-    headReset();
+    headReset(); navPush();
     stopRec(false); peer = null; media.clear(); $('callBtns').hidden = $('gear').hidden = $('settings').hidden = true; $('menu').hidden = false;
     if (stop) stop();
     const user = auth.currentUser;
@@ -962,9 +1133,9 @@ function start() {
         if (m.uid === user.uid) {
           const del = document.createElement('button');
           let sure = false;
-          del.type = 'button'; del.className = 'del'; del.textContent = 'Удалить';
+          del.type = 'button'; del.className = 'del'; del.innerHTML = ico('trash', 16); del.setAttribute('aria-label', 'Удалить');
           del.onclick = () => {
-            if (!sure) { sure = true; del.textContent = 'Точно удалить?'; return; }
+            if (!sure) { sure = true; del.innerHTML = ico('check', 16) + ' точно?'; return; }
             doc.ref.delete().catch(err => note('Не удалилось: ' + err.message));
           };
           div.append(del);
@@ -981,6 +1152,12 @@ function start() {
 
   const post = (data, target = room) => {
     const user = auth.currentUser;
+    if (!target || !user) return Promise.resolve();
+    const par = target.parent;
+    if (par && par.parent && par.parent.id === 'chats') {
+      const ids = par.id.split('_');
+      if (ids[0] !== ids[1]) par.set({users: ids}).catch(() => {});
+    }
     return target.add({
       ...data, uid: user.uid, name: user.displayName || user.email.split('@')[0],
       time: firebase.firestore.FieldValue.serverTimestamp()
